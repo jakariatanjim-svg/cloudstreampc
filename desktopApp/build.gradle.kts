@@ -1,10 +1,12 @@
-import org.jetbrains.compose.desktop.application.dsl.TargetFormat
-
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
     alias(libs.plugins.compose.multiplatform)
     alias(libs.plugins.compose.compiler)
 }
+
+// The release tag is the only source of truth; CI passes it in as -PappVersion=X.Y,
+// so a local build keeps a placeholder instead of pretending to be a release.
+val appVersion: String = (findProperty("appVersion") as String?) ?: "1.0"
 
 kotlin {
     jvm {}
@@ -32,28 +34,27 @@ tasks.withType<JavaExec> {
 compose.desktop {
     application {
         mainClass = "com.lagradost.cloudstream4.MainKt"
-        nativeDistributions {
-            targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
-            packageName = "CloudStream"
-            packageVersion = "1.0.0"
 
-            val iconsRoot = project.file("desktop-icons")
-            macOS {
-                // iconFile.set(iconsRoot.resolve("icon-mac.icns"))
-            }
+        // Baked into the packaged launcher, so the app can show the version it was built as.
+        jvmArgs += listOf(
+            "--enable-native-access=ALL-UNNAMED",
+            "-Dcloudstream.version=$appVersion"
+        )
+
+        // The installer comes from Inno Setup, which wraps the app image produced by
+        // createDistributable. That is what gives the user a drive to choose and keeps
+        // every file of the app in one folder.
+        nativeDistributions {
+            appName = "CloudStream"
+            packageName = "CloudStream"
+            packageVersion = appVersion
+            description = "CloudStream for Windows"
+            vendor = "cloudstreampc"
+
             windows {
-                iconFile.set(iconsRoot.resolve("icon-windows.ico"))
-                // menuGroup = "Compose Examples"
-                // see https://wixtoolset.org/documentation/manual/v3/howtos/general/generate_guids.html
-                // upgradeUuid = ""
-            }
-            linux {
-                iconFile.set(iconsRoot.resolve("icon-linux.png"))
+                iconFile.set(project.file("src/desktop-icons/icon-windows.ico"))
+                menuGroup = "CloudStream"
             }
         }
-
-        //buildTypes.release.proguard {
-        //    configurationFiles.from(project.file("rules.pro"))
-        //}
     }
 }
