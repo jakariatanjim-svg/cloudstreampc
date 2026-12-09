@@ -319,8 +319,11 @@ object DownloadManager {
 
     /** Ticks are frequent, so the index is left alone until the state actually changes. */
     private fun progress(id: String, bytes: Long, total: Long) {
-        items = items.map {
-            if (it.id == id) it.copy(bytes = bytes, total = if (total > 0) total else it.total) else it
+        // Several files report at once, and a state change must not be undone by a tick.
+        synchronized(lock) {
+            items = items.map {
+                if (it.id == id) it.copy(bytes = bytes, total = if (total > 0) total else it.total) else it
+            }
         }
     }
 
