@@ -13,6 +13,7 @@ kotlin {
     sourceSets {
         jvmMain.dependencies {
             implementation(libs.bundles.compose)
+            implementation(libs.bundles.coil)
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.kotlinx.coroutines.swing)
             implementation(libs.kotlinx.collections.immutable)

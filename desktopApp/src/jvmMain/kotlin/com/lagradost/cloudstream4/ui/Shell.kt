@@ -25,21 +25,29 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.lagradost.cloudstream4.browse.BrowseState
 import com.lagradost.cloudstream4.generated.resources.Res
 import com.lagradost.cloudstream4.generated.resources.ic_extensions
+import com.lagradost.cloudstream4.generated.resources.ic_home
 import com.lagradost.cloudstream4.generated.resources.ic_settings
 import com.lagradost.cloudstream4.plugins.ExtensionManager
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 
 private enum class Page(val label: String, val icon: DrawableResource) {
+    Home("Home", Res.drawable.ic_home),
     Extensions("Extensions", Res.drawable.ic_extensions),
     Settings("Settings", Res.drawable.ic_settings),
 }
 
 @Composable
-fun DesktopShell(manager: ExtensionManager, appName: String, version: String) {
-    var page by remember { mutableStateOf(Page.Extensions) }
+fun DesktopShell(
+    manager: ExtensionManager,
+    browse: BrowseState,
+    appName: String,
+    version: String,
+) {
+    var page by remember { mutableStateOf(Page.Home) }
 
     Row(modifier = Modifier.fillMaxSize()) {
         Column(
@@ -59,13 +67,19 @@ fun DesktopShell(manager: ExtensionManager, appName: String, version: String) {
                 SidebarItem(
                     page = entry,
                     selected = entry == page,
-                    onClick = { page = entry }
+                    onClick = {
+                        page = entry
+                        // Providers only exist while an extension is loaded, so the
+                        // list is read again whenever the browse page is opened.
+                        if (entry == Page.Home) browse.reloadProviders()
+                    }
                 )
             }
         }
 
         Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
             when (page) {
+                Page.Home -> BrowseScreen(browse)
                 Page.Extensions -> ExtensionsScreen(manager)
                 Page.Settings -> SettingsScreen(version)
             }

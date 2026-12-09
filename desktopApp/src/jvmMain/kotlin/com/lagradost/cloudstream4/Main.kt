@@ -11,6 +11,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import com.lagradost.cloudstream4.browse.BrowseState
 import com.lagradost.cloudstream4.compose.LocalFocusOutlineDefault
 import com.lagradost.cloudstream4.generated.resources.Res
 import com.lagradost.cloudstream4.generated.resources.app_name
@@ -33,6 +34,7 @@ fun main() {
     application {
         val appName = stringResource(Res.string.app_name)
         val extensions = remember { ExtensionManager().also { it.start() } }
+        val browse = remember { BrowseState().also { it.reloadProviders() } }
 
         Window(
             onCloseRequest = ::exitApplication,
@@ -42,12 +44,17 @@ fun main() {
         ) {
             CloudStreamTheme(mode = CloudStreamThemeMode.Dark) {
                 CompositionLocalProvider(LocalFocusOutlineDefault provides false) {
-                    androidx.compose.foundation.layout.Box(
+                    Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .background(MaterialTheme.colorScheme.background)
                     ) {
-                        DesktopShell(manager = extensions, appName = appName, version = appVersion)
+                        DesktopShell(
+                            manager = extensions,
+                            browse = browse,
+                            appName = appName,
+                            version = appVersion
+                        )
                     }
                 }
             }
