@@ -47,6 +47,7 @@ import com.lagradost.cloudstream4.browse.BrowseState
 import com.lagradost.cloudstream4.compose.WhiteButton
 import androidx.compose.material3.LinearProgressIndicator
 import com.lagradost.cloudstream3.SearchResponse
+import com.lagradost.cloudstream3.TvType
 import com.lagradost.cloudstream4.progress.ProgressEntry
 import kotlinx.coroutines.launch
 
@@ -59,6 +60,9 @@ fun BrowseScreen(
 ) {
     val scope = rememberCoroutineScope()
     var text by remember { mutableStateOf("") }
+    var typeFilter by remember { mutableStateOf<TvType?>(null) }
+    var providerFilter by remember { mutableStateOf<String?>(null) }
+    var ascending by remember { mutableStateOf(true) }
 
     Column(
         modifier = Modifier.fillMaxSize().padding(24.dp),
@@ -98,11 +102,130 @@ fun BrowseScreen(
                     color = MaterialTheme.colorScheme.error
                 )
 
-                state.results != null -> ResultGrid(state.results.orEmpty(), onOpen, onSave)
+                state.results != null -> {
+                    val all = state.results.orEmpty()
+                    val shown = remember(all, typeFilter, providerFilter, ascending) {
+                        narrow(all, typeFilter, providerFilter, ascending)
+                    }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        FilterBar(
+                            results = all,
+                            shown = shown.size,
+                            type = typeFilter,
+                            onType = { typeFilter = it },
+                            provider = providerFilter,
+                            onProvider = { providerFilter = it },
+                            ascending = ascending,
+                            onAscending = { ascending = !ascending },
+                            onClear = {
+                                typeFilter = null
+                                providerFilter = null
+                                ascending = true
+                            }
+                        )
+                        ResultGrid(shown, onOpen, onSave)
+                    }
+                }
                 else -> HomeRows(state, onOpen, onResume, onSave)
             }
         }
     }
+}
+
+/** Type, provider and order, applied to whatever the search brought back. */
+@Composable
+private fun FilterBar(
+    results: List<SearchResponse>,
+    shown: Int,
+    type: TvType?,
+    onType: (TvType?) -> Unit,
+    provider: String?,
+    onProvider: (String?) -> Unit,
+    ascending: Boolean,
+    onAscending: () -> Unit,
+    onClear: () -> Unit,
+) {
+    var typeOpen by remember { mutableStateOf(false) }
+    var providerOpen by remember { mutableStateOf(false) }
+    val providers = remember(results) { results.map { it.apiName }.filter { it.isNotBlank() }.distinct().sorted() }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box {
+            TextButton(onClick = { typeOpen = true }) {
+                Text(type?.name ?: "All types")
+            }
+            DropdownMenu(expanded = typeOpen, onDismissRequest = { typeOpen = false }) {
+                DropdownMenuItem(
+                    text = { Text("All types") },
+                    onClick = {
+                        typeOpen = false
+                        onType(null)
+                    }
+                )
+                TvType.entries.forEach { entry ->
+                    DropdownMenuItem(
+                        text = { Text(entry.name) },
+                        onClick = {
+                            typeOpen = false
+                            onType(entry)
+                        }
+                    )
+                }
+            }
+        }
+
+        Box {
+            TextButton(onClick = { providerOpen = true }) {
+                Text(provider ?: "All providers")
+            }
+            DropdownMenu(expanded = providerOpen, onDismissRequest = { providerOpen = false }) {
+                DropdownMenuItem(
+                    text = { Text("All providers") },
+                    onClick = {
+                        providerOpen = false
+                        onProvider(null)
+                    }
+                )
+                providers.forEach { name ->
+                    DropdownMenuItem(
+                        text = { Text(name) },
+                        onClick = {
+                            providerOpen = false
+                            onProvider(name)
+                        }
+                    )
+                }
+            }
+        }
+
+        TextButton(onClick = onAscending) { Text(if (ascending) "A to Z" else "Z to A") }
+
+        Text(
+            text = "$shown of ${results.size}",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        TextButton(onClick = onClear) { Text("Clear") }
+    }
+}
+
+private fun narrow(
+    results: List<SearchResponse>,
+    type: TvType?,
+    provider: String?,
+    ascending: Boolean,
+): List<SearchResponse> {
+    val kept = results.filter { item ->
+        (type == null || item.type == type) && (provider == null || item.apiName == provider)
+    }
+
+    return if (ascending) kept.sortedBy { it.name.lowercase() } else kept.sortedByDescending { it.name.lowercase() }
 }
 
 @Composable
