@@ -92,13 +92,13 @@ buildkonfig {
         buildConfigField(
             FieldSpec.Type.STRING,
             "MDL_API_KEY",
-            System.getenv("MDL_API_KEY").toString()
+            System.getenv("MDL_API_KEY") ?: ""
         )
 
         buildConfigField(
             FieldSpec.Type.STRING,
             "TRAKT_CLIENT_ID",
-            System.getenv("TRAKT_CLIENT_ID").toString()
+            System.getenv("TRAKT_CLIENT_ID") ?: ""
         )
     }
 }
