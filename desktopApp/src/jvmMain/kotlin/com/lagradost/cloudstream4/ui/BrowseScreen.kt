@@ -57,6 +57,7 @@ fun BrowseScreen(
     onOpen: (SearchResponse) -> Unit,
     onResume: (ProgressEntry) -> Unit,
     onSave: (SearchResponse) -> Unit,
+    onOpenFile: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     var text by remember { mutableStateOf("") }
@@ -90,6 +91,7 @@ fun BrowseScreen(
             TextButton(onClick = { scope.launch { state.loadHome() } }, enabled = !state.loading) {
                 Text("Home")
             }
+            TextButton(onClick = onOpenFile) { Text("Open file") }
         }
 
         Box(modifier = Modifier.fillMaxSize()) {

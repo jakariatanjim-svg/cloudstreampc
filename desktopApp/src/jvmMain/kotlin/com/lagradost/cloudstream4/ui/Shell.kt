@@ -140,6 +140,15 @@ fun DesktopShell(
                                         posterUrl = response.posterUrl
                                     )
                                 },
+                                onOpenFile = {
+                                    val file = FileDialogs.openVideo()
+                                    if (file != null) {
+                                        playing = PlayRequest(
+                                            title = file.nameWithoutExtension,
+                                            url = file.absolutePath
+                                        )
+                                    }
+                                },
                                 onResume = { entry ->
                                     browse.providers.firstOrNull { it.name == entry.provider }?.let { provider ->
                                         opened = OpenRequest(
