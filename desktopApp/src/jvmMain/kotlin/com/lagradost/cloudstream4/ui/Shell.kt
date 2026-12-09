@@ -172,7 +172,7 @@ fun DesktopShell(
                     Page.Downloads -> DownloadsScreen(onPlay = { playing = localRequest(it) })
 
                     Page.Extensions -> ExtensionsScreen(manager)
-                    Page.Settings -> SettingsScreen(version)
+                    Page.Settings -> SettingsScreen(version = version, manager = manager)
                 }
             }
         }

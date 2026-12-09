@@ -13,22 +13,28 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.lagradost.cloudstream4.AppPaths
+import com.lagradost.cloudstream4.backup.Backup
+import com.lagradost.cloudstream4.plugins.ExtensionManager
 import com.lagradost.cloudstream4.update.Updater
 import java.awt.Desktop
 import java.io.File
 import kotlinx.coroutines.launch
 
 @Composable
-fun SettingsScreen(version: String) {
+fun SettingsScreen(version: String, manager: ExtensionManager) {
     val engine = remember { engineInfo() }
     val scope = rememberCoroutineScope()
     val update = Updater.state
+    var note by remember { mutableStateOf<String?>(null) }
 
     Column(
         modifier = Modifier
@@ -106,6 +112,69 @@ fun SettingsScreen(version: String) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     TextButton(onClick = { open(File(AppPaths.installDir, "mpv")) }) { Text("Open mpv folder") }
+                }
+            }
+        }
+
+        // One file carries the library, the places watched and the repositories.
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(text = "Backup", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    text = "The library, the places watched and the repositories can be written to one file and " +
+                        "put back here or on another machine. The bookmark file the phone app writes is read too.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                note?.let { line ->
+                    Text(
+                        text = line,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(onClick = {
+                        val file = FileDialogs.saveFile("Back up", "cloudstream-backup.json", "json", "Backup file")
+                        if (file != null) {
+                            note = Backup.write(file, manager.repositories).fold(
+                                onSuccess = { "Written to ${file.name}." },
+                                onFailure = { "Could not write it: ${it.message}" }
+                            )
+                        }
+                    }) { Text("Back up...") }
+
+                    TextButton(onClick = {
+                        val file = FileDialogs.openFile("Restore a backup", "json", "Backup file") ?: return@TextButton
+
+                        runCatching { Backup.restore(file) }.fold(
+                            onSuccess = { result ->
+                                note = result.message
+                                result.repositories
+                                    .filterNot { url -> manager.repositories.any { it.url == url } }
+                                    .forEach { url -> scope.launch { runCatching { manager.addRepository(url) } } }
+                            },
+                            onFailure = { note = "Could not read it: ${it.message}" }
+                        )
+                    }) { Text("Restore...") }
+
+                    TextButton(onClick = {
+                        val file = FileDialogs.openFile("Import bookmarks", "json", "Bookmarks file")
+                            ?: return@TextButton
+
+                        runCatching { Backup.importBookmarks(file) }.fold(
+                            onSuccess = { count ->
+                                note = if (count == 0) "Nothing new in that file." else "Imported $count titles."
+                            },
+                            onFailure = { note = "Could not read it: ${it.message}" }
+                        )
+                    }) { Text("Import bookmarks...") }
                 }
             }
         }

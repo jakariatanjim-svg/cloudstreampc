@@ -60,6 +60,16 @@ object Bookmarks {
         else put(Bookmark(provider, titleUrl, title, posterUrl, next.name, System.currentTimeMillis()))
     }
 
+    /** Adds what is not held yet, and says how many entries that was. */
+    fun merge(incoming: List<Bookmark>): Int {
+        synchronized(lock) {
+            val known = items.map { it.provider to it.titleUrl }.toSet()
+            val fresh = incoming.filter { (it.provider to it.titleUrl) !in known }
+            if (fresh.isNotEmpty()) write(items + fresh)
+            return fresh.size
+        }
+    }
+
     fun remove(provider: String, titleUrl: String) {
         synchronized(lock) {
             write(items.filterNot { it.provider == provider && it.titleUrl == titleUrl })
