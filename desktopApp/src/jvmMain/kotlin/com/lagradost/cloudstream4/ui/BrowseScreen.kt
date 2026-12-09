@@ -46,6 +46,7 @@ import coil3.compose.AsyncImage
 import com.lagradost.cloudstream4.browse.BrowseState
 import com.lagradost.cloudstream4.compose.WhiteButton
 import androidx.compose.material3.LinearProgressIndicator
+import com.lagradost.cloudstream3.MainPageRequest
 import com.lagradost.cloudstream3.SearchResponse
 import com.lagradost.cloudstream3.TvType
 import com.lagradost.cloudstream4.progress.ProgressEntry
@@ -75,6 +76,7 @@ fun BrowseScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             ProviderPicker(state)
+            SectionPicker(state) { page -> scope.launch { state.loadSection(page) } }
             OutlinedTextField(
                 value = text,
                 onValueChange = { text = it },
@@ -136,6 +138,32 @@ fun BrowseScreen(
 }
 
 /** Type, provider and order, applied to whatever the search brought back. */
+/** The sections a provider publishes for itself: genres, years, whatever it offers. */
+@Composable
+private fun SectionPicker(state: BrowseState, onPick: (MainPageRequest) -> Unit) {
+    val sections = state.sections
+    if (sections.size < 2) return
+
+    var open by remember { mutableStateOf(false) }
+
+    Box {
+        TextButton(onClick = { open = true }) {
+            Text(state.section?.name ?: "Sections")
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            sections.forEach { page ->
+                DropdownMenuItem(
+                    text = { Text(page.name) },
+                    onClick = {
+                        open = false
+                        onPick(page)
+                    }
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun FilterBar(
     results: List<SearchResponse>,
