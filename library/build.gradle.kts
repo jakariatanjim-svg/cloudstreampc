@@ -62,7 +62,13 @@ kotlin {
             }
         }
 
-        jvmMain { dependsOn(jvmCommonMain) }
+        jvmMain {
+            dependsOn(jvmCommonMain)
+            dependencies {
+                // A real Chromium for the sites that answer with a challenge instead of a page.
+                implementation(libs.jcefmaven)
+            }
+        }
     }
 
     @OptIn(org.jetbrains.kotlin.gradle.dsl.abi.ExperimentalAbiValidation::class)
