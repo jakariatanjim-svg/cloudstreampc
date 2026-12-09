@@ -47,15 +47,12 @@ compose.desktop {
         // createDistributable. That is what gives the user a drive to choose and keeps
         // every file of the app in one folder.
         nativeDistributions {
-            appName = "CloudStream"
+            // packageName decides the folder and the exe name inside the app image.
             packageName = "CloudStream"
             packageVersion = appVersion
-            description = "CloudStream for Windows"
-            vendor = "cloudstreampc"
 
             windows {
                 iconFile.set(project.file("src/desktop-icons/icon-windows.ico"))
-                menuGroup = "CloudStream"
             }
         }
     }
