@@ -1,0 +1,88 @@
+# Builds the Windows portable install package on any branch so it can be tried
+# out. It publishes nothing: no tag, no release, no asset. The ready installer
+# is left behind as a workflow artifact for seven days.
+name: Windows — Test Build
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Portable install
+    runs-on: windows-latest
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Resolve version label
+        id: version
+        run: python .github/scripts/next_version.py
+
+      # Gradle compiles the library and the shared module as part of the app
+      # image, so a compile error stops the run before anything is packaged.
+      - name: Build app image
+        shell: pwsh
+        run: ./gradlew :desktopApp:createDistributable -PappVersion=${{ steps.version.outputs.version }} --no-daemon
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup --no-progress -y
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          & $iscc /DMyAppVersion=${{ steps.version.outputs.version }} desktopApp\installer\cloudstream.iss
+          if ($LASTEXITCODE -ne 0) {
+            throw 'Inno Setup could not build the installer.'
+          }
+
+      - name: Name the artifact
+        id: label
+        shell: pwsh
+        run: |
+          $branch = "${{ github.ref_name }}" -replace '[^A-Za-z0-9._-]', '-'
+          $sha = "${{ github.sha }}".Substring(0, 7)
+          $name = "cloudstreampc-$branch-$sha-v${{ steps.version.outputs.version }}"
+          "name=$name" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.label.outputs.name }}
+          path: desktopApp/build/installer/*.exe
+          retention-days: 7
+          compression-level: 0
+
+      - name: Summarize
+        shell: pwsh
+        run: |
+          $lines = @(
+            '### Windows — Test Build',
+            '',
+            '| | |',
+            '|---|---|',
+            '| Branch | ${{ github.ref_name }} |',
+            '| Version label | v${{ steps.version.outputs.version }} |',
+            '| Artifact | ${{ steps.label.outputs.name }} |',
+            '| Installer | cloudstreampc-${{ steps.version.outputs.version }}-portable-setup.exe |'
+          )
+          $lines | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
