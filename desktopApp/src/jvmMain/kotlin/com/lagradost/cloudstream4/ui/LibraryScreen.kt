@@ -184,6 +184,7 @@ private fun SavedRow(bookmark: Bookmark, onOpen: (Bookmark) -> Unit) {
 private fun DownloadItem.currentLine(): String = when (status) {
     DownloadState.Queued -> "Waiting"
     DownloadState.Running -> "${size(bytes)} of ${if (total > 0) size(total) else "unknown"}"
+    DownloadState.Paused -> "Paused at %.0f%%".format(fraction * 100)
     DownloadState.Done -> size(if (bytes > 0) bytes else path.length())
     DownloadState.Failed -> "Failed"
     DownloadState.Canceled -> "Canceled"
