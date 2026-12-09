@@ -25,7 +25,7 @@ private data class SubtitleStyle(
 object PlayerPrefs {
     private const val FILE = "subtitles.json"
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
-    private val borders = listOf("outline-and-shadow", "background", "box")
+    private val borders = listOf("outline-and-shadow", "background-box", "opaque-box")
 
     var size by mutableStateOf(44)
         private set
