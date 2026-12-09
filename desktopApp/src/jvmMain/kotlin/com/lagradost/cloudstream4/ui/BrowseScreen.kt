@@ -2,9 +2,9 @@ package com.lagradost.cloudstream4.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -37,15 +37,26 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
+import com.lagradost.cloudstream4.library.Bookmarks
 import coil3.compose.AsyncImage
 import com.lagradost.cloudstream4.browse.BrowseState
 import com.lagradost.cloudstream4.compose.WhiteButton
+import androidx.compose.material3.LinearProgressIndicator
 import com.lagradost.cloudstream3.SearchResponse
+import com.lagradost.cloudstream4.progress.ProgressEntry
 import kotlinx.coroutines.launch
 
 @Composable
-fun BrowseScreen(state: BrowseState, onOpen: (SearchResponse) -> Unit) {
+fun BrowseScreen(
+    state: BrowseState,
+    onOpen: (SearchResponse) -> Unit,
+    onResume: (ProgressEntry) -> Unit,
+    onSave: (SearchResponse) -> Unit,
+) {
     val scope = rememberCoroutineScope()
     var text by remember { mutableStateOf("") }
 
@@ -69,6 +80,9 @@ fun BrowseScreen(state: BrowseState, onOpen: (SearchResponse) -> Unit) {
             WhiteButton("Search") {
                 if (text.isNotBlank() && !state.loading) scope.launch { state.search(text) }
             }
+            WhiteButton("All") {
+                if (text.isNotBlank() && !state.loading) scope.launch { state.searchAll(text) }
+            }
             TextButton(onClick = { scope.launch { state.loadHome() } }, enabled = !state.loading) {
                 Text("Home")
             }
@@ -84,8 +98,8 @@ fun BrowseScreen(state: BrowseState, onOpen: (SearchResponse) -> Unit) {
                     color = MaterialTheme.colorScheme.error
                 )
 
-                state.results != null -> ResultGrid(state.results.orEmpty(), onOpen)
-                else -> HomeRows(state, onOpen)
+                state.results != null -> ResultGrid(state.results.orEmpty(), onOpen, onSave)
+                else -> HomeRows(state, onOpen, onResume, onSave)
             }
         }
     }
@@ -115,8 +129,15 @@ private fun ProviderPicker(state: BrowseState) {
 }
 
 @Composable
-private fun HomeRows(state: BrowseState, onOpen: (SearchResponse) -> Unit) {
-    if (state.home.isEmpty()) {
+private fun HomeRows(
+    state: BrowseState,
+    onOpen: (SearchResponse) -> Unit,
+    onResume: (ProgressEntry) -> Unit,
+    onSave: (SearchResponse) -> Unit,
+) {
+    val started = state.continueWatching
+
+    if (state.home.isEmpty() && started.isEmpty()) {
         Text(
             text = "Pick a provider, then press Home.",
             style = MaterialTheme.typography.bodyMedium,
@@ -126,6 +147,20 @@ private fun HomeRows(state: BrowseState, onOpen: (SearchResponse) -> Unit) {
     }
 
     LazyColumn(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        if (started.isNotEmpty()) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(text = "Continue watching", style = MaterialTheme.typography.titleMedium)
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        started.take(12).forEach { entry -> ResumeCard(entry) { onResume(entry) } }
+                    }
+                }
+            }
+        }
+
         items(state.home) { section ->
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(text = section.name, style = MaterialTheme.typography.titleMedium)
@@ -133,15 +168,60 @@ private fun HomeRows(state: BrowseState, onOpen: (SearchResponse) -> Unit) {
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    section.list.forEach { item -> PosterCard(item, 150.dp) { onOpen(item) } }
+                    section.list.forEach { item ->
+                        PosterCard(item, 150.dp, { onOpen(item) }, { onSave(item) })
+                    }
                 }
             }
         }
     }
 }
 
+/** A title with a saved place: the poster, what episode, and how far in. */
 @Composable
-private fun ResultGrid(results: List<SearchResponse>, onOpen: (SearchResponse) -> Unit) {
+private fun ResumeCard(entry: ProgressEntry, onClick: () -> Unit) {
+    Column(
+        modifier = Modifier.width(150.dp).clickable(onClick = onClick),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        AsyncImage(
+            model = entry.posterUrl,
+            contentDescription = entry.title,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(225.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+        )
+        LinearProgressIndicator(
+            progress = { entry.fraction },
+            modifier = Modifier.fillMaxWidth().height(3.dp)
+        )
+        Text(
+            text = entry.title,
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        if (entry.episodeLabel.isNotBlank()) {
+            Text(
+                text = entry.episodeLabel,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun ResultGrid(
+    results: List<SearchResponse>,
+    onOpen: (SearchResponse) -> Unit,
+    onSave: (SearchResponse) -> Unit,
+) {
     if (results.isEmpty()) {
         Text("Nothing found.", style = MaterialTheme.typography.bodyMedium)
         return
@@ -152,14 +232,37 @@ private fun ResultGrid(results: List<SearchResponse>, onOpen: (SearchResponse) -
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        gridItems(results) { item -> PosterCard(item, 150.dp) { onOpen(item) } }
+        gridItems(results) { item -> PosterCard(item, 150.dp, { onOpen(item) }, { onSave(item) }) }
     }
 }
 
+/** A poster opens on click; a right click offers the same, plus saving the title. */
 @Composable
-private fun PosterCard(item: SearchResponse, width: Dp, onClick: () -> Unit) {
+private fun PosterCard(
+    item: SearchResponse,
+    width: Dp,
+    onClick: () -> Unit,
+    onSave: () -> Unit,
+) {
+    var menu by remember { mutableStateOf(false) }
+    val saved = Bookmarks.status(item.apiName, item.url) != null
+
+    Box {
     Column(
-        modifier = Modifier.width(width).clickable(onClick = onClick),
+        modifier = Modifier
+            .width(width)
+            .pointerInput(item.url) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed) {
+                            menu = true
+                            event.changes.forEach { change -> change.consume() }
+                        }
+                    }
+                }
+            }
+            .clickable(onClick = onClick),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         AsyncImage(
@@ -183,6 +286,24 @@ private fun PosterCard(item: SearchResponse, width: Dp, onClick: () -> Unit) {
                 text = type.name,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenuItem(
+                text = { Text("Open details") },
+                onClick = {
+                    menu = false
+                    onClick()
+                }
+            )
+            DropdownMenuItem(
+                text = { Text(if (saved) "Change in library" else "Add to library") },
+                onClick = {
+                    menu = false
+                    onSave()
+                }
             )
         }
     }

@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
@@ -35,12 +37,17 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
-import com.lagradost.cloudstream4.details.PlayRequest
+import com.lagradost.cloudstream3.SubtitleFile
+import org.jetbrains.compose.resources.DrawableResource
 import com.lagradost.cloudstream4.generated.resources.Res
 import com.lagradost.cloudstream4.generated.resources.ic_back
+import com.lagradost.cloudstream4.generated.resources.ic_audio
 import com.lagradost.cloudstream4.generated.resources.ic_pause
+import com.lagradost.cloudstream4.generated.resources.ic_subtitles
 import com.lagradost.cloudstream4.generated.resources.ic_play
 import com.lagradost.cloudstream4.generated.resources.ic_volume
+import com.lagradost.cloudstream4.player.PlayRequest
+import com.lagradost.cloudstream4.player.MediaTrack
 import com.lagradost.cloudstream4.player.PlayerState
 import java.awt.Canvas
 import org.jetbrains.compose.resources.painterResource
@@ -48,8 +55,11 @@ import org.jetbrains.compose.resources.painterResource
 private val BarColor = Color(0xFF101014)
 
 /**
- * Plays a stream inside the app window: the engine paints into a canvas that fills
- * the top, and the bar underneath is the whole player interface.
+ * Plays a stream inside the app window. The engine paints into a canvas that takes the
+ * top of the window; the bar underneath is the whole player interface.
+ *
+ * The canvas is a real window of its own inside ours, so nothing can be drawn over it:
+ * everything the player needs to show sits under it, in the bar.
  */
 @Composable
 fun PlayerScreen(request: PlayRequest, onClose: () -> Unit) {
@@ -106,38 +116,37 @@ fun PlayerScreen(request: PlayRequest, onClose: () -> Unit) {
             SwingPanel(
                 background = Color.Black,
                 modifier = Modifier.fillMaxSize(),
-                factory = { Canvas().also { canvas -> canvas.background = java.awt.Color.BLACK } },
+                factory = {
+                    Canvas().also { canvas ->
+                        canvas.background = java.awt.Color.BLACK
+                        // Keys stay with our bar; the engine keeps its own bindings off.
+                        canvas.isFocusable = false
+                    }
+                },
                 update = { canvas -> state.attach(canvas) }
             )
-
-            IconButton(
-                onClick = onClose,
-                modifier = Modifier.align(Alignment.TopStart).padding(12.dp)
-            ) {
-                Icon(
-                    painter = painterResource(Res.drawable.ic_back),
-                    contentDescription = "Close player",
-                    tint = Color.White
-                )
-            }
-
-            state.status?.let { message ->
-                Text(
-                    text = message,
-                    color = Color.White,
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.align(Alignment.Center).padding(32.dp)
-                )
-            }
         }
 
-        PlayerBar(state)
+        state.status?.let { message ->
+            Text(
+                text = message,
+                color = Color.White,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(BarColor)
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+            )
+        }
+
+        PlayerBar(state, request, onClose)
     }
 }
 
 @Composable
-private fun PlayerBar(state: PlayerState) {
+private fun PlayerBar(state: PlayerState, request: PlayRequest, onClose: () -> Unit) {
     var scrubbing by remember { mutableStateOf<Float?>(null) }
+    var subtitles by remember { mutableStateOf(false) }
     val length = state.duration.coerceAtLeast(0.0)
 
     Row(
@@ -148,6 +157,36 @@ private fun PlayerBar(state: PlayerState) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
+        IconButton(onClick = onClose) {
+            Icon(
+                painter = painterResource(Res.drawable.ic_back),
+                contentDescription = "Close player",
+                tint = Color.White
+            )
+        }
+
+        if (state.audioTracks.size > 1) {
+            TrackMenu(
+                icon = Res.drawable.ic_audio,
+                description = "Audio",
+                tracks = state.audioTracks,
+                current = state.currentAudio,
+                onPick = { state.selectAudio(it) }
+            )
+        }
+
+        if (state.subtitleTracks.isNotEmpty() || request.subtitles.isNotEmpty()) {
+            TrackMenu(
+                icon = Res.drawable.ic_subtitles,
+                description = "Subtitles",
+                tracks = state.subtitleTracks,
+                current = state.currentSubtitle,
+                onPick = { state.selectSubtitle(it) },
+                extras = request.subtitles,
+                onExtra = { state.chooseSubtitle(it.url) }
+            )
+        }
+
         IconButton(onClick = { state.togglePause() }, enabled = state.running) {
             Icon(
                 painter = painterResource(
@@ -198,7 +237,55 @@ private fun PlayerBar(state: PlayerState) {
     }
 }
 
-private fun clock(seconds: Double): String {
+/** A bar icon that opens the tracks the engine reports, with any extra files beside them. */
+@Composable
+private fun TrackMenu(
+    icon: DrawableResource,
+    description: String,
+    tracks: List<MediaTrack>,
+    current: String?,
+    onPick: (MediaTrack) -> Unit,
+    extras: List<SubtitleFile> = emptyList(),
+    onExtra: (SubtitleFile) -> Unit = {},
+) {
+    var open by remember { mutableStateOf(false) }
+
+    Box {
+        IconButton(onClick = { open = true }) {
+            Icon(
+                painter = painterResource(icon),
+                contentDescription = description,
+                tint = if (current != null && current != "no") Color.White else Color.White.copy(alpha = 0.6f)
+            )
+        }
+
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            tracks.forEach { track ->
+                DropdownMenuItem(
+                    text = { Text(if (track.id == current) "• ${track.label}" else track.label) },
+                    onClick = {
+                        open = false
+                        onPick(track)
+                    }
+                )
+            }
+
+            if (extras.isNotEmpty()) {
+                extras.forEach { file ->
+                    DropdownMenuItem(
+                        text = { Text(file.lang.ifBlank { "Extra subtitle" }) },
+                        onClick = {
+                            open = false
+                            onExtra(file)
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+internal fun clock(seconds: Double): String {
     if (seconds.isNaN() || seconds <= 0) return "00:00"
     val total = seconds.toLong()
     val hours = total / 3600
