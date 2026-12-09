@@ -61,7 +61,7 @@ fun PlayerScreen(request: PlayRequest, onClose: () -> Unit) {
     }
 
     LaunchedEffect(state) {
-        state.setVolume(state.volume)
+        state.changeVolume(state.volume)
         focus.requestFocus()
     }
 
@@ -87,11 +87,11 @@ fun PlayerScreen(request: PlayRequest, onClose: () -> Unit) {
                     }
 
                     Key.DirectionUp -> {
-                        state.setVolume(state.volume + 5); true
+                        state.changeVolume(state.volume + 5); true
                     }
 
                     Key.DirectionDown -> {
-                        state.setVolume(state.volume - 5); true
+                        state.changeVolume(state.volume - 5); true
                     }
 
                     Key.Escape -> {
@@ -191,7 +191,7 @@ private fun PlayerBar(state: PlayerState) {
 
         Slider(
             value = state.volume.toFloat(),
-            onValueChange = { state.setVolume(it.toInt()) },
+            onValueChange = { state.changeVolume(it.toInt()) },
             valueRange = 0f..100f,
             modifier = Modifier.width(110.dp)
         )

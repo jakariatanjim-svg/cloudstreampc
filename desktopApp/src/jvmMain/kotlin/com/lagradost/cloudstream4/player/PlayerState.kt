@@ -73,7 +73,7 @@ class PlayerState(private val request: PlayRequest) {
         command("seek ${"%.2f".format(seconds)} relative")
     }
 
-    fun setVolume(value: Int) {
+    fun changeVolume(value: Int) {
         val bounded = value.coerceIn(0, 100)
         volume = bounded
         command("set volume $bounded")
