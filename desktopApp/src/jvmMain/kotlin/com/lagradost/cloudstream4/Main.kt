@@ -18,7 +18,6 @@ import com.lagradost.cloudstream4.generated.resources.app_name
 import com.lagradost.cloudstream4.generated.resources.default_icon
 import com.lagradost.cloudstream4.plugins.ExtensionManager
 import com.lagradost.cloudstream4.theme.CloudStreamTheme
-import com.lagradost.cloudstream4.theme.CloudStreamThemeMode
 import com.lagradost.cloudstream4.ui.DesktopShell
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
@@ -44,7 +43,7 @@ fun main() {
             icon = painterResource(Res.drawable.default_icon),
             state = rememberWindowState(width = 1180.dp, height = 760.dp)
         ) {
-            CloudStreamTheme(mode = CloudStreamThemeMode.Dark) {
+            CloudStreamTheme(mode = Appearance.mode, primaryColor = Appearance.primary) {
                 CompositionLocalProvider(LocalFocusOutlineDefault provides false) {
                     Box(
                         modifier = Modifier

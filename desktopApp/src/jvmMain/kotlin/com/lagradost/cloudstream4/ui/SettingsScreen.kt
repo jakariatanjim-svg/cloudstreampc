@@ -1,6 +1,7 @@
 package com.lagradost.cloudstream4.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -9,6 +10,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -22,8 +25,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.lagradost.cloudstream4.AppPaths
+import com.lagradost.cloudstream4.Appearance
 import com.lagradost.cloudstream4.backup.Backup
 import com.lagradost.cloudstream4.plugins.ExtensionManager
+import com.lagradost.cloudstream4.theme.CloudStreamPrimaryColor
+import com.lagradost.cloudstream4.theme.CloudStreamThemeMode
 import com.lagradost.cloudstream4.update.Updater
 import java.awt.Desktop
 import java.io.File
@@ -116,6 +122,26 @@ fun SettingsScreen(version: String, manager: ExtensionManager) {
             }
         }
 
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(text = "Appearance", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    text = "The colours the window is drawn with. They are kept in the data folder.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    ThemeMenu()
+                    PrimaryMenu()
+                }
+            }
+        }
+
         // One file carries the library, the places watched and the repositories.
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -196,6 +222,48 @@ fun SettingsScreen(version: String, manager: ExtensionManager) {
                     TextButton(onClick = { open(AppPaths.downloadsDir) }) { Text("Open downloads") }
                     TextButton(onClick = { open(AppPaths.logsDir) }) { Text("Open logs") }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThemeMenu() {
+    var open by remember { mutableStateOf(false) }
+
+    Box {
+        TextButton(onClick = { open = true }) { Text("Theme: ${Appearance.mode.name}") }
+
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            CloudStreamThemeMode.entries.forEach { entry ->
+                DropdownMenuItem(
+                    text = { Text(entry.name) },
+                    onClick = {
+                        open = false
+                        Appearance.setMode(entry)
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PrimaryMenu() {
+    var open by remember { mutableStateOf(false) }
+
+    Box {
+        TextButton(onClick = { open = true }) { Text("Colour: ${Appearance.primary.name}") }
+
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            CloudStreamPrimaryColor.entries.forEach { entry ->
+                DropdownMenuItem(
+                    text = { Text(entry.name) },
+                    onClick = {
+                        open = false
+                        Appearance.setPrimary(entry)
+                    }
+                )
             }
         }
     }
