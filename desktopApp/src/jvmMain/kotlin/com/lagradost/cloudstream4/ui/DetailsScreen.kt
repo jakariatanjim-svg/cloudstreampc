@@ -27,22 +27,36 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.lagradost.cloudstream3.MainAPI
-import com.lagradost.cloudstream3.SearchResponse
 import com.lagradost.cloudstream4.details.DetailsState
-import com.lagradost.cloudstream4.details.PlayRequest
+import com.lagradost.cloudstream4.download.DownloadRequest
+import com.lagradost.cloudstream4.library.Bookmarks
+import com.lagradost.cloudstream4.player.PlayRequest
+import com.lagradost.cloudstream4.progress.ProgressEntry
 import kotlinx.coroutines.launch
 
 @Composable
 fun DetailsScreen(
-    item: SearchResponse,
     provider: MainAPI,
+    url: String,
+    name: String,
+    posterUrl: String?,
+    saved: ProgressEntry? = null,
     onBack: () -> Unit,
     onPlay: (PlayRequest) -> Unit,
+    onDownload: (DownloadRequest) -> Unit,
 ) {
-    val state = remember(item.url) { DetailsState() }
+    val state = remember(url) { DetailsState() }
     val scope = rememberCoroutineScope()
 
-    LaunchedEffect(item.url) { state.open(provider, item.url) }
+    LaunchedEffect(url) { state.open(provider, url, saved) }
+
+    // A saved place is opened once, then cleared so going back does not play it again.
+    LaunchedEffect(state.resume) {
+        state.resume?.let { request ->
+            state.clearResume()
+            onPlay(request)
+        }
+    }
 
     Column(
         modifier = Modifier.fillMaxSize().padding(24.dp),
@@ -52,8 +66,8 @@ fun DetailsScreen(
 
         Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
             AsyncImage(
-                model = state.response?.posterUrl ?: item.posterUrl,
-                contentDescription = item.name,
+                model = state.response?.posterUrl ?: posterUrl,
+                contentDescription = name,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .width(180.dp)
@@ -64,27 +78,29 @@ fun DetailsScreen(
 
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
-                    text = state.response?.name ?: item.name,
+                    text = state.response?.name ?: name,
                     style = MaterialTheme.typography.headlineSmall
                 )
 
-                val meta = listOfNotNull(
-                    state.response?.year?.toString() ?: item.type?.name,
-                    state.response?.type?.name,
-                    state.response?.duration?.let { "$it min" },
-                ).distinct()
-                if (meta.isNotEmpty()) {
-                    Text(
-                        text = meta.joinToString(" · "),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                MetaLine(state, saved)
 
-                state.response?.plot?.let { plot ->
+                val bookmark = Bookmarks.status(provider.name, url)
+                TextButton(
+                    onClick = {
+                        Bookmarks.toggle(
+                            provider = provider.name,
+                            titleUrl = url,
+                            title = state.response?.name ?: name,
+                            posterUrl = state.response?.posterUrl ?: posterUrl
+                        )
+                    }
+                ) { Text(bookmark?.name ?: "Save") }
+
+                val plot = state.response?.plot ?: state.media?.description
+                if (!plot.isNullOrBlank()) {
                     Text(
                         text = plot,
                         style = MaterialTheme.typography.bodyMedium,
@@ -94,12 +110,13 @@ fun DetailsScreen(
                 }
 
                 when {
+                    state.loading -> Text("Loading...", style = MaterialTheme.typography.bodySmall)
                     state.collecting -> Text("Looking for links...", style = MaterialTheme.typography.bodySmall)
                     else -> state.status?.let {
                         Text(
                             text = it,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.error
                         )
                     }
                 }
@@ -127,6 +144,7 @@ fun DetailsScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+                    TextButton(onClick = { onDownload(state.downloadRequest(link)) }) { Text("Download") }
                     TextButton(onClick = { onPlay(state.request(link)) }) { Text("Play") }
                 }
             }
@@ -150,10 +168,61 @@ fun DetailsScreen(
                         TextButton(
                             onClick = { scope.launch { state.collectLinks(entry) } },
                             enabled = !state.collecting
-                        ) { Text("Play") }
+                        ) { Text("Links") }
                     }
                 }
             }
         }
+    }
+}
+
+/** Year, running time and whatever AniList knows, in one quiet line each. */
+@Composable
+private fun MetaLine(state: DetailsState, saved: ProgressEntry?) {
+    val media = state.media
+
+    val year = state.response?.year ?: media?.year
+    val facts = listOfNotNull(
+        year?.toString(),
+        state.response?.type?.name,
+        state.response?.duration?.let { "$it min" },
+        media?.score?.let { "$it%" },
+        media?.format?.let { it.replace('_', ' ').lowercase() },
+        media?.episodes?.let { "$it episodes" },
+        saved?.let { "resume at ${clock(it.position)}" },
+    ).distinct()
+
+    if (facts.isNotEmpty()) {
+        Text(
+            text = facts.joinToString(" · "),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+
+    if (media == null) return
+
+    if (media.genres.isNotEmpty()) {
+        Text(
+            text = media.genres.take(5).joinToString(", "),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+    if (media.studios.isNotEmpty()) {
+        Text(
+            text = "Studio ${media.studios.first()}",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+    if (media.altTitles.isNotEmpty()) {
+        Text(
+            text = media.altTitles.joinToString(" / "),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
