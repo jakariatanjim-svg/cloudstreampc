@@ -25,6 +25,14 @@ class BrowseState {
     var home by mutableStateOf<List<HomePageList>>(emptyList())
         private set
 
+    /** The provider's own section that is showing, when it offers more than one. */
+    var section by mutableStateOf<MainPageRequest?>(null)
+        private set
+
+    /** Sections come from the provider, so a genre or a year list is the site's own. */
+    val sections: List<MainPageRequest>
+        get() = selected?.mainPage.orEmpty()
+
     var results by mutableStateOf<List<SearchResponse>?>(null)
         private set
 
@@ -67,7 +75,16 @@ class BrowseState {
     suspend fun loadHome() {
         val provider = selected ?: return
         val page = provider.mainPage.firstOrNull() ?: return
+        loadPage(provider, page)
+    }
 
+    suspend fun loadSection(page: MainPageRequest) {
+        val provider = selected ?: return
+        loadPage(provider, page)
+    }
+
+    private suspend fun loadPage(provider: MainAPI, page: MainPageRequest) {
+        section = page
         loading = true
         error = null
         results = null
@@ -77,7 +94,7 @@ class BrowseState {
                 MainPageRequest(page.name, page.data, page.horizontalImages)
             )
             home = response?.items.orEmpty()
-            if (home.isEmpty()) error = "${provider.name} has nothing on its home page."
+            if (home.isEmpty()) error = "${provider.name} has nothing in ${page.name}."
         } catch (t: Throwable) {
             error = "${provider.name}: ${t.message ?: t::class.simpleName}"
         } finally {
