@@ -51,6 +51,16 @@ class PlayerState(private val request: PlayRequest) {
     var currentSubtitle by mutableStateOf<String?>(null)
         private set
 
+    /** How far the subtitles and the sound sit from the picture, in seconds. */
+    var subtitleDelay by mutableStateOf(0.0)
+        private set
+
+    var audioDelay by mutableStateOf(0.0)
+        private set
+
+    var speed by mutableStateOf(1.0)
+        private set
+
     private var knownTracks = -1
 
     private var handle: Pointer? = null
@@ -111,6 +121,27 @@ class PlayerState(private val request: PlayRequest) {
     fun selectSubtitle(track: MediaTrack) {
         command("set sid ${track.id}")
         currentSubtitle = track.id
+    }
+
+    /** Shifts the subtitles against the picture; a release that is a little off needs this. */
+    fun shiftSubtitle(by: Double) {
+        subtitleDelay = (subtitleDelay + by).coerceIn(-60.0, 60.0)
+        command("set sub-delay ${"%.2f".format(subtitleDelay)}")
+    }
+
+    fun shiftAudio(by: Double) {
+        audioDelay = (audioDelay + by).coerceIn(-60.0, 60.0)
+        command("set audio-delay ${"%.2f".format(audioDelay)}")
+    }
+
+    fun setSpeed(value: Double) {
+        speed = value.coerceIn(0.25, 4.0)
+        command("set speed ${"%.2f".format(speed)}")
+    }
+
+    /** A subtitle that was downloaded lives on disk, and is added like any extra file. */
+    fun addSubtitleFile(path: String) {
+        command("sub-add ${quote(path)} select")
     }
 
     /**
