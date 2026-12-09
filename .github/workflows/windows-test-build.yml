@@ -51,8 +51,15 @@ jobs:
         shell: pwsh
         run: |
           if (-not (Test-Path build-log.txt)) { exit 0 }
-          Select-String -Path build-log.txt -Pattern 'e: |FAILURE:|What went wrong|Caused by' |
-            Select-Object -First 25 |
+          $lines = Get-Content build-log.txt
+          $hit = ($lines | Select-String -Pattern 'What went wrong' | Select-Object -First 1)
+          if ($hit) {
+            $start = [Math]::Max(0, $hit.LineNumber - 2)
+            $end = [Math]::Min($lines.Count - 1, $hit.LineNumber + 25)
+            $lines[$start..$end] | ForEach-Object { Write-Output "::error::$($_.Trim())" }
+          }
+          $lines | Select-String -Pattern 'e: file|Unresolved reference|Type mismatch|Cannot' |
+            Select-Object -First 15 |
             ForEach-Object { Write-Output "::error::$($_.Line.Trim())" }
 
       - name: Install Inno Setup
