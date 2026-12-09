@@ -39,7 +39,7 @@ object MpvCore {
     /** Folder the engine was found in, or null when the install is missing it. */
     val folder: File? by lazy { folders.firstOrNull { File(it, DLL).isFile } }
 
-    val lib: LibMpv? by lazy {
+    internal val lib: LibMpv? by lazy {
         folder?.let { dir ->
             val previous = System.getProperty("jna.library.path").orEmpty()
             val path = if (previous.isBlank()) dir.absolutePath
