@@ -62,7 +62,10 @@ data class DownloadItem(
 }
 
 @Serializable
-private data class DownloadFile(val items: List<DownloadItem> = emptyList())
+private data class DownloadFile(
+    val items: List<DownloadItem> = emptyList(),
+    val limit: Int = 2,
+)
 
 /**
  * Downloads run one at a time in the background: a stream is fetched to a temporary
@@ -75,21 +78,34 @@ object DownloadManager {
     private val worker = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val lock = Any()
 
-    private var started = false
+    /** How many files may travel at the same time; kept with the list it belongs to. */
+    var limit by mutableStateOf(2)
+        private set
+
+    /** Downloads in flight, so the queue never starts more than [limit]. */
+    private var running = 0
 
     var items by mutableStateOf<List<DownloadItem>>(emptyList())
         private set
 
     init {
-        items = runCatching {
+        val stored = runCatching {
             val file = File(AppPaths.dataDir, INDEX)
-            if (file.isFile) json.decodeFromString<DownloadFile>(file.readText()).items else emptyList()
-        }.getOrDefault(emptyList())
+            if (file.isFile) json.decodeFromString<DownloadFile>(file.readText()) else DownloadFile()
+        }.getOrDefault(DownloadFile())
+
+        limit = stored.limit.coerceIn(1, 4)
 
         // Anything left mid-flight by a previous run goes back to the queue.
-        items = items.map {
+        items = stored.items.map {
             if (it.status == DownloadState.Running) it.copy(state = DownloadState.Queued.name) else it
         }
+    }
+
+    fun setLimit(value: Int) {
+        limit = value.coerceIn(1, 4)
+        save(items)
+        pump()
     }
 
     fun start(request: DownloadRequest) {
@@ -158,28 +174,33 @@ object DownloadManager {
     }
 
     private fun pump() {
-        synchronized(lock) {
-            if (started) return
-            started = true
+        val claimed = synchronized(lock) {
+            val free = limit - running
+            if (free <= 0) return
+
+            val next = items.filter { it.status == DownloadState.Queued }.take(free)
+            if (next.isEmpty()) return
+
+            // Taking them out of the queue here means two pumps cannot take the same file.
+            val ids = next.map { it.id }.toSet()
+            running += next.size
+            update { list -> list.map { if (it.id in ids) it.copy(state = DownloadState.Running.name) else it } }
+            next
         }
 
-        worker.launch {
-            while (true) {
-                val next = items.firstOrNull { it.status == DownloadState.Queued }
-                if (next == null) {
-                    synchronized(lock) { started = false }
-                    // A request may have arrived between the check and the flag.
-                    if (items.any { it.status == DownloadState.Queued }) pump()
-                    return@launch
+        claimed.forEach { item ->
+            worker.launch {
+                try {
+                    fetch(item)
+                } finally {
+                    synchronized(lock) { running -= 1 }
+                    pump()
                 }
-                fetch(next)
             }
         }
     }
 
     private fun fetch(item: DownloadItem) {
-        update { list -> list.map { if (it.id == item.id) it.copy(state = DownloadState.Running.name) else it } }
-
         val target = item.path
         val partial = File(target.parentFile, "${target.name}.part")
         val carried = if (partial.isFile) partial.length() else 0L
@@ -304,9 +325,12 @@ object DownloadManager {
     }
 
     private fun update(change: (List<DownloadItem>) -> List<DownloadItem>) {
-        val next = change(items)
-        items = next
-        save(next)
+        // Several files travel at once, so the list is changed under the same lock as the queue.
+        synchronized(lock) {
+            val next = change(items)
+            items = next
+            save(next)
+        }
     }
 
     private fun save(list: List<DownloadItem>) {
@@ -314,7 +338,7 @@ object DownloadManager {
             AppPaths.dataDir.mkdirs()
             val target = File(AppPaths.dataDir, INDEX)
             val temp = File(target.parentFile, "$INDEX.tmp")
-            temp.writeText(json.encodeToString(DownloadFile(list)))
+            temp.writeText(json.encodeToString(DownloadFile(list, limit)))
             if (!temp.renameTo(target)) {
                 temp.copyTo(target, overwrite = true)
                 temp.delete()

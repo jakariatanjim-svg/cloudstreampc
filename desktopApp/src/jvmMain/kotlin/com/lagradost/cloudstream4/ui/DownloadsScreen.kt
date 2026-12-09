@@ -2,6 +2,7 @@ package com.lagradost.cloudstream4.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,11 +13,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,6 +60,7 @@ fun DownloadsScreen(onPlay: (DownloadItem) -> Unit) {
                 style = MaterialTheme.typography.headlineSmall,
                 modifier = Modifier.weight(1f)
             )
+            AtOnceMenu()
             TextButton(onClick = { openFolder() }) { Text("Open folder") }
         }
 
@@ -67,6 +75,28 @@ fun DownloadsScreen(onPlay: (DownloadItem) -> Unit) {
 
         LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             items(downloads) { item -> DownloadRow(item, onPlay) }
+        }
+    }
+}
+
+/** How many files may travel at once; the queue starts another as soon as one ends. */
+@Composable
+private fun AtOnceMenu() {
+    var open by remember { mutableStateOf(false) }
+
+    Box {
+        TextButton(onClick = { open = true }) { Text("At once: ${DownloadManager.limit}") }
+
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            (1..4).forEach { value ->
+                DropdownMenuItem(
+                    text = { Text(if (value == 1) "One at a time" else "$value at a time") },
+                    onClick = {
+                        open = false
+                        DownloadManager.setLimit(value)
+                    }
+                )
+            }
         }
     }
 }
