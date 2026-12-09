@@ -28,6 +28,8 @@ private val appVersion: String = System.getProperty("cloudstream.version") ?: "d
 
 fun main() {
     AppPaths.prepare()
+    // The library resolves its own paths; the browser engine unpacks its natives here.
+    System.setProperty("cloudstream.dataDir", AppPaths.dataDir.absolutePath)
 
     if (!SingleInstance.acquire()) return
 

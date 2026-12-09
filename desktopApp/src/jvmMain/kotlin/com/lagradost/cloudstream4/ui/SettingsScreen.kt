@@ -13,15 +13,23 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.lagradost.cloudstream4.AppPaths
+import com.lagradost.cloudstream4.update.Updater
 import java.awt.Desktop
 import java.io.File
+import kotlinx.coroutines.launch
 
 @Composable
 fun SettingsScreen(version: String) {
+    val engine = remember { engineInfo() }
+    val scope = rememberCoroutineScope()
+    val update = Updater.state
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -42,6 +50,66 @@ fun SettingsScreen(version: String) {
             }
         }
 
+        // mpv and its libraries are GPL software that travels with the install, so the
+        // licence and where the source lives are stated here.
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(text = "Updates", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    text = updateLine(update),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (update is Updater.State.Failed) MaterialTheme.colorScheme.error
+                    else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(
+                        onClick = { scope.launch { Updater.check(version) } },
+                        enabled = update !is Updater.State.Checking && update !is Updater.State.Downloading
+                    ) { Text("Check for updates") }
+
+                    if (update is Updater.State.Available) {
+                        TextButton(onClick = { scope.launch { Updater.download(update) } }) {
+                            Text("Download ${update.version}")
+                        }
+                    }
+
+                    if (update is Updater.State.Ready) {
+                        TextButton(onClick = { Updater.install(update.file) }) {
+                            Text("Restart and install")
+                        }
+                    }
+                }
+            }
+        }
+
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(text = "Player engine", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    text = engine,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = "mpv, GPLv2 or later. The licence files sit in the mpv folder of the install; " +
+                        "source: github.com/mpv-player/mpv and github.com/FFmpeg/FFmpeg.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(onClick = { open(File(AppPaths.installDir, "mpv")) }) { Text("Open mpv folder") }
+                }
+            }
+        }
+
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(text = "Data folder", style = MaterialTheme.typography.titleSmall)
@@ -56,11 +124,29 @@ fun SettingsScreen(version: String) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     TextButton(onClick = { open(AppPaths.dataDir) }) { Text("Open data folder") }
+                    TextButton(onClick = { open(AppPaths.downloadsDir) }) { Text("Open downloads") }
                     TextButton(onClick = { open(AppPaths.logsDir) }) { Text("Open logs") }
                 }
             }
         }
     }
+}
+
+private fun updateLine(state: Updater.State): String = when (state) {
+    Updater.State.Idle -> "Not checked yet."
+    Updater.State.Checking -> "Checking GitHub for a newer release..."
+    Updater.State.Latest -> "This is the newest version."
+    is Updater.State.Available -> "Version ${state.version} is available."
+    is Updater.State.Downloading -> "Downloading ${state.version}..."
+    is Updater.State.Ready -> "Version ${state.version} is downloaded; it installs in place."
+    is Updater.State.Failed -> state.reason
+}
+
+/** What the install actually carries, read from the note written when it was packaged. */
+private fun engineInfo(): String {
+    val note = File(AppPaths.installDir, "mpv/ENGINE.txt")
+    val first = runCatching { note.readLines().firstOrNull { it.isNotBlank() } }.getOrNull()
+    return first ?: "mpv is not part of this install."
 }
 
 private fun open(folder: File) {
