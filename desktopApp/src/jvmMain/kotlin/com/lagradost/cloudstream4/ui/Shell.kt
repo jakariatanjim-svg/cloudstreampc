@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.lagradost.cloudstream3.SearchResponse
 import com.lagradost.cloudstream4.browse.BrowseState
 import com.lagradost.cloudstream4.generated.resources.Res
 import com.lagradost.cloudstream4.generated.resources.ic_extensions
@@ -48,6 +49,7 @@ fun DesktopShell(
     version: String,
 ) {
     var page by remember { mutableStateOf(Page.Home) }
+    var opened by remember { mutableStateOf<SearchResponse?>(null) }
 
     Row(modifier = Modifier.fillMaxSize()) {
         Column(
@@ -79,7 +81,15 @@ fun DesktopShell(
 
         Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
             when (page) {
-                Page.Home -> BrowseScreen(browse)
+                Page.Home -> {
+                    val item = opened
+                    val provider = browse.selected
+                    if (item != null && provider != null) {
+                        DetailsScreen(item = item, provider = provider, onBack = { opened = null })
+                    } else {
+                        BrowseScreen(browse, onOpen = { opened = it })
+                    }
+                }
                 Page.Extensions -> ExtensionsScreen(manager)
                 Page.Settings -> SettingsScreen(version)
             }
