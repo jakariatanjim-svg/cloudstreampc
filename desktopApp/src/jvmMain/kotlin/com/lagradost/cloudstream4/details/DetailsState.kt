@@ -10,8 +10,17 @@ import com.lagradost.cloudstream3.MainAPI
 import com.lagradost.cloudstream3.MovieLoadResponse
 import com.lagradost.cloudstream3.SubtitleFile
 import com.lagradost.cloudstream3.TvSeriesLoadResponse
-import com.lagradost.cloudstream4.player.MpvPlayer
 import com.lagradost.cloudstream3.utils.ExtractorLink
+
+/**
+ * A stream chosen for playback, handed to the in-app player together with what it
+ * needs to open it.
+ */
+data class PlayRequest(
+    val title: String,
+    val link: ExtractorLink,
+    val subtitles: List<SubtitleFile>,
+)
 
 /** One thing that can be handed to a player: a movie, an episode, an OVA. */
 data class Playable(val label: String, val data: String)
@@ -84,9 +93,9 @@ class DetailsState {
         }
     }
 
-    fun play(link: ExtractorLink) {
+    fun request(link: ExtractorLink): PlayRequest {
         val title = response?.name ?: link.name
-        status = MpvPlayer.play(link, subtitles, title)
+        return PlayRequest(title, link, subtitles)
     }
 
     private fun playableOf(loaded: LoadResponse): List<Playable> = when (loaded) {

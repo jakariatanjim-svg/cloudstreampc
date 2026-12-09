@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.lagradost.cloudstream3.SearchResponse
 import com.lagradost.cloudstream4.browse.BrowseState
+import com.lagradost.cloudstream4.details.PlayRequest
 import com.lagradost.cloudstream4.generated.resources.Res
 import com.lagradost.cloudstream4.generated.resources.ic_extensions
 import com.lagradost.cloudstream4.generated.resources.ic_home
@@ -50,6 +51,14 @@ fun DesktopShell(
 ) {
     var page by remember { mutableStateOf(Page.Home) }
     var opened by remember { mutableStateOf<SearchResponse?>(null) }
+    var playing by remember { mutableStateOf<PlayRequest?>(null) }
+
+    // The player covers the window: watching is not a tab, it is the whole screen.
+    val active = playing
+    if (active != null) {
+        PlayerScreen(request = active, onClose = { playing = null })
+        return
+    }
 
     Row(modifier = Modifier.fillMaxSize()) {
         Column(
@@ -85,7 +94,12 @@ fun DesktopShell(
                     val item = opened
                     val provider = browse.selected
                     if (item != null && provider != null) {
-                        DetailsScreen(item = item, provider = provider, onBack = { opened = null })
+                        DetailsScreen(
+                            item = item,
+                            provider = provider,
+                            onBack = { opened = null },
+                            onPlay = { playing = it }
+                        )
                     } else {
                         BrowseScreen(browse, onOpen = { opened = it })
                     }
