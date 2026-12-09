@@ -48,21 +48,18 @@ jobs:
             Tee-Object -FilePath build-log.txt
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
-      # Compiler errors are lifted out of the log as annotations, so the reason a
-      # build stopped is readable without downloading the full job log.
+      # The tail of the log is lifted out as annotations, so the reason a build
+      # stopped is readable without the job log page.
       - name: Show build errors
         if: failure()
         shell: pwsh
         run: |
           if (-not (Test-Path build-log.txt)) { exit 0 }
           $lines = Get-Content build-log.txt
-          $lines | Select-Object -First 12 | ForEach-Object { Write-Output "::error::start> $($_.Trim())" }
-          $hit = ($lines | Select-String -Pattern 'What went wrong' | Select-Object -First 1)
-          if ($hit) {
-            $from = [Math]::Max(0, $hit.LineNumber - 2)
-            $to = [Math]::Min($lines.Count - 1, $hit.LineNumber + 20)
-            $lines[$from..$to] | ForEach-Object { Write-Output "::error::$($_.Trim())" }
-          }
+          Write-Output "::error::log lines: $($lines.Count)"
+          if ($lines.Count -eq 0) { exit 0 }
+          $from = [Math]::Max(0, $lines.Count - 40)
+          $lines[$from..($lines.Count - 1)] | ForEach-Object { Write-Output "::error::$($_.Trim())" }
 
       # The full log comes back as an artifact so a failure can be read later
       # without the job log page.
