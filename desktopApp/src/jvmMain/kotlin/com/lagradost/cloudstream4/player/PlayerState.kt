@@ -3,7 +3,8 @@ package com.lagradost.cloudstream4.player
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import com.lagradost.cloudstream4.details.PlayRequest
+import com.lagradost.cloudstream4.progress.ProgressEntry
+import com.lagradost.cloudstream4.progress.WatchProgress
 import com.sun.jna.Pointer
 import java.awt.Canvas
 import java.awt.event.ComponentAdapter
@@ -11,6 +12,9 @@ import java.awt.event.ComponentEvent
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
+
+/** One stream inside the file: a language, a commentary, a subtitle set. */
+data class MediaTrack(val id: String, val label: String)
 
 /**
  * One playback session. The engine draws into a canvas that sits inside the app
@@ -35,9 +39,25 @@ class PlayerState(private val request: PlayRequest) {
     var running by mutableStateOf(false)
         private set
 
+    var audioTracks by mutableStateOf<List<MediaTrack>>(emptyList())
+        private set
+
+    var subtitleTracks by mutableStateOf<List<MediaTrack>>(emptyList())
+        private set
+
+    var currentAudio by mutableStateOf<String?>(null)
+        private set
+
+    var currentSubtitle by mutableStateOf<String?>(null)
+        private set
+
+    private var knownTracks = -1
+
     private var handle: Pointer? = null
     private var started = false
     private var timer: ScheduledExecutorService? = null
+    private var lastSaved = 0L
+    private var waiting = false
 
     /**
      * Called once the canvas that holds the video is on screen; before that there is
@@ -47,13 +67,18 @@ class PlayerState(private val request: PlayRequest) {
         if (started) return
         if (canvas.isShowing) {
             start(canvas)
-        } else {
-            canvas.addComponentListener(object : ComponentAdapter() {
-                override fun componentShown(event: ComponentEvent) {
-                    start(canvas)
-                }
-            })
+            return
         }
+
+        // The panel is updated on every recomposition, so the listener goes in once.
+        if (waiting) return
+        waiting = true
+        canvas.addComponentListener(object : ComponentAdapter() {
+            override fun componentShown(event: ComponentEvent) {
+                waiting = false
+                start(canvas)
+            }
+        })
     }
 
     fun togglePause() {
@@ -73,6 +98,61 @@ class PlayerState(private val request: PlayRequest) {
         command("seek ${"%.2f".format(seconds)} relative")
     }
 
+    /** Adds an extra subtitle file and selects it. */
+    fun chooseSubtitle(url: String) {
+        command("sub-add ${quote(url)} select")
+    }
+
+    fun selectAudio(track: MediaTrack) {
+        command("set aid ${track.id}")
+        currentAudio = track.id
+    }
+
+    fun selectSubtitle(track: MediaTrack) {
+        command("set sid ${track.id}")
+        currentSubtitle = track.id
+    }
+
+    /**
+     * The engine keeps its own track list, which is the only place the real language
+     * names are. The list is read again whenever its count changes, and the selected
+     * track is read on every tick so a change made by mpv itself still shows.
+     */
+    private fun readTracks(engine: Pointer) {
+        val count = MpvCore.getString(engine, "track-list/count")?.toIntOrNull() ?: 0
+
+        if (count != knownTracks) {
+            knownTracks = count
+            val audio = mutableListOf<MediaTrack>()
+            val subs = mutableListOf<MediaTrack>()
+
+            for (index in 0 until count) {
+                val type = MpvCore.getString(engine, "track-list/$index/type") ?: continue
+                val id = MpvCore.getString(engine, "track-list/$index/id") ?: continue
+                val title = MpvCore.getString(engine, "track-list/$index/title")?.takeIf { it.isNotBlank() }
+                val lang = MpvCore.getString(engine, "track-list/$index/lang")?.takeIf { it.isNotBlank() }
+
+                val label = when {
+                    title != null && lang != null -> "$title ($lang)"
+                    title != null -> title
+                    lang != null -> lang.uppercase()
+                    else -> "Track $id"
+                }
+
+                when (type) {
+                    "audio" -> audio += MediaTrack(id, label)
+                    "sub" -> subs += MediaTrack(id, label)
+                }
+            }
+
+            audioTracks = audio
+            subtitleTracks = subs
+        }
+
+        currentAudio = MpvCore.getString(engine, "aid")
+        currentSubtitle = MpvCore.getString(engine, "sid")
+    }
+
     fun changeVolume(value: Int) {
         val bounded = value.coerceIn(0, 100)
         volume = bounded
@@ -80,6 +160,7 @@ class PlayerState(private val request: PlayRequest) {
     }
 
     fun release() {
+        storePlace()
         timer?.shutdownNow()
         timer = null
         val current = handle
@@ -113,7 +194,6 @@ class PlayerState(private val request: PlayRequest) {
             return
         }
 
-        val link = request.link
         library.mpv_set_option_string(engine, "config", "no")
         library.mpv_set_option_string(engine, "vo", "gpu")
         library.mpv_set_option_string(engine, "hwdec", "auto-safe")
@@ -126,12 +206,12 @@ class PlayerState(private val request: PlayRequest) {
         library.mpv_set_option_string(engine, "input-vo-keyboard", "no")
         library.mpv_set_option_string(engine, "volume", volume.toString())
 
-        val headers = link.headers.entries.joinToString(",") { "${it.key}: ${it.value}" }
+        val headers = request.headers.entries.joinToString(",") { "${it.key}: ${it.value}" }
         if (headers.isNotBlank()) {
             library.mpv_set_option_string(engine, "http-header-fields", headers)
         }
-        if (link.referer.isNotBlank()) {
-            library.mpv_set_option_string(engine, "referrer", link.referer)
+        if (request.referer.isNotBlank()) {
+            library.mpv_set_option_string(engine, "referrer", request.referer)
         }
 
         if (library.mpv_initialize(engine) < 0) {
@@ -142,7 +222,7 @@ class PlayerState(private val request: PlayRequest) {
 
         handle = engine
         running = true
-        command("loadfile ${quote(link.url)}")
+        command("loadfile ${quote(request.url)}")
         startTimer()
     }
 
@@ -158,8 +238,20 @@ class PlayerState(private val request: PlayRequest) {
                 MpvCore.getDouble(engine, "time-pos")?.let { position = it }
                 MpvCore.getDouble(engine, "duration")?.let { if (it > 0) duration = it }
                 paused = MpvCore.getString(engine, "pause") == "yes"
+
+                readTracks(engine)
+
+                val now = System.currentTimeMillis()
+                if (now - lastSaved > 5000) {
+                    lastSaved = now
+                    storePlace()
+                }
             }
         }, 400, 400, TimeUnit.MILLISECONDS)
+
+        if (request.startSeconds > 1.0) {
+            scheduler.schedule({ seekTo(request.startSeconds) }, 1200, TimeUnit.MILLISECONDS)
+        }
 
         // A subtitle cannot be attached before the stream is actually open.
         scheduler.schedule({
@@ -169,6 +261,28 @@ class PlayerState(private val request: PlayRequest) {
                 runCatching { MpvCore.lib?.mpv_command_string(engine, "sub-add ${quote(file.url)} $mode") }
             }
         }, 1500, TimeUnit.MILLISECONDS)
+    }
+
+    /**
+     * Writes the current place so the title shows up under continue watching. Nothing
+     * leaves the machine; the file sits in the data folder.
+     */
+    private fun storePlace() {
+        if (request.provider.isBlank() || request.titleUrl.isBlank()) return
+        if (position <= 1.0) return
+
+        WatchProgress.record(
+            ProgressEntry(
+                provider = request.provider,
+                titleUrl = request.titleUrl,
+                title = request.title,
+                posterUrl = request.posterUrl,
+                episodeData = request.episodeData,
+                episodeLabel = request.episodeLabel,
+                position = position,
+                duration = duration,
+            )
+        )
     }
 
     private fun command(text: String) {
