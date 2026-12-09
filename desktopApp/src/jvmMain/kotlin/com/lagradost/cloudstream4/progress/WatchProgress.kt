@@ -74,6 +74,19 @@ object WatchProgress {
         }
     }
 
+    /** Adds the places that are not known yet, and says how many that was. */
+    fun merge(incoming: List<ProgressEntry>): Int {
+        synchronized(lock) {
+            val list = entries()
+            val known = list.map { it.provider to it.titleUrl }.toSet()
+            val fresh = incoming.filter { (it.provider to it.titleUrl) !in known && it.position > 0 }
+            if (fresh.isNotEmpty()) {
+                write((list + fresh).sortedBy { it.updatedAt }.takeLast(LIMIT))
+            }
+            return fresh.size
+        }
+    }
+
     fun forget(provider: String, titleUrl: String) {
         synchronized(lock) {
             val list = entries()
