@@ -68,8 +68,8 @@ private data class DownloadFile(
 )
 
 /**
- * Downloads run one at a time in the background: a stream is fetched to a temporary
- * file, then moved into place, so a half written episode never looks finished.
+ * Downloads travel in the background, a few at a time. Each stream is fetched to a
+ * temporary file and then moved into place, so a half written episode never looks finished.
  */
 object DownloadManager {
     private const val INDEX = "downloads.json"
@@ -191,7 +191,19 @@ object DownloadManager {
         claimed.forEach { item ->
             worker.launch {
                 try {
-                    fetch(item)
+                    // Whatever goes wrong in here ends up on the item, never as a lost coroutine.
+                    runCatching { fetch(item) }.onFailure { throwable ->
+                        update { list ->
+                            list.map {
+                                if (it.id == item.id && it.status == DownloadState.Running) {
+                                    it.copy(
+                                        state = DownloadState.Failed.name,
+                                        error = throwable.message ?: "The download stopped."
+                                    )
+                                } else it
+                            }
+                        }
+                    }
                 } finally {
                     synchronized(lock) { running -= 1 }
                     pump()
