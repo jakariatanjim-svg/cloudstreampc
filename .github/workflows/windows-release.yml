@@ -65,7 +65,15 @@ jobs:
       # image, so a compile error stops the run before anything is packaged.
       - name: Build app image
         shell: pwsh
-        run: ./gradlew :desktopApp:createDistributable -PappVersion=${{ steps.version.outputs.version }} --no-daemon
+        env:
+          APP_VERSION: ${{ steps.version.outputs.version }}
+        run: ./gradlew ':desktopApp:createDistributable' "-PappVersion=$env:APP_VERSION" --no-daemon
+
+      - name: Add the player engine
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: .github/scripts/add_player_engine.ps1
 
       - name: Install Inno Setup
         shell: pwsh
