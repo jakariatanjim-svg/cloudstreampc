@@ -64,6 +64,16 @@ jobs:
             $lines[$from..$to] | ForEach-Object { Write-Output "::error::$($_.Trim())" }
           }
 
+      # The full log comes back as an artifact so a failure can be read later
+      # without the job log page.
+      - name: Upload build log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build-log.txt
+          retention-days: 3
+
       - name: Install Inno Setup
         shell: pwsh
         run: choco install innosetup --no-progress -y
