@@ -34,6 +34,7 @@ import com.lagradost.cloudstream4.download.DownloadManager
 import com.lagradost.cloudstream4.library.Bookmarks
 import com.lagradost.cloudstream4.player.PlayRequest
 import com.lagradost.cloudstream4.generated.resources.Res
+import com.lagradost.cloudstream4.generated.resources.ic_downloads
 import com.lagradost.cloudstream4.generated.resources.ic_extensions
 import com.lagradost.cloudstream4.generated.resources.ic_home
 import com.lagradost.cloudstream4.generated.resources.ic_library
@@ -55,6 +56,7 @@ private data class OpenRequest(
 private enum class Page(val label: String, val icon: DrawableResource) {
     Home("Home", Res.drawable.ic_home),
     Library("Library", Res.drawable.ic_library),
+    Downloads("Downloads", Res.drawable.ic_downloads),
     Extensions("Extensions", Res.drawable.ic_extensions),
     Settings("Settings", Res.drawable.ic_settings),
 }
@@ -166,6 +168,8 @@ fun DesktopShell(
                             }
                         }
                     )
+
+                    Page.Downloads -> DownloadsScreen(onPlay = { playing = localRequest(it) })
 
                     Page.Extensions -> ExtensionsScreen(manager)
                     Page.Settings -> SettingsScreen(version)

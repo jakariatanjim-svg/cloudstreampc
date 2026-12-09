@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.lagradost.cloudstream4.AppPaths
 import java.io.File
+import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URI
 import java.util.UUID
@@ -30,7 +31,7 @@ data class DownloadRequest(
     val quality: Int = 0,
 )
 
-enum class DownloadState { Queued, Running, Done, Failed, Canceled }
+enum class DownloadState { Queued, Running, Paused, Done, Failed, Canceled }
 
 @Serializable
 data class DownloadItem(
@@ -128,6 +129,28 @@ object DownloadManager {
         }
     }
 
+    /** A paused download keeps its bytes and picks up from that point later. */
+    fun pause(id: String) {
+        update { list ->
+            list.map {
+                if (it.id == id && (it.status == DownloadState.Running || it.status == DownloadState.Queued)) {
+                    it.copy(state = DownloadState.Paused.name)
+                } else it
+            }
+        }
+    }
+
+    fun resume(id: String) {
+        update { list ->
+            list.map {
+                if (it.id == id && (it.status == DownloadState.Paused || it.status == DownloadState.Canceled)) {
+                    it.copy(state = DownloadState.Queued.name, error = null)
+                } else it
+            }
+        }
+        pump()
+    }
+
     fun remove(id: String) {
         val item = items.firstOrNull { it.id == id } ?: return
         runCatching { item.path.delete() }
@@ -159,6 +182,7 @@ object DownloadManager {
 
         val target = item.path
         val partial = File(target.parentFile, "${target.name}.part")
+        val carried = if (partial.isFile) partial.length() else 0L
 
         val result = runCatching {
             AppPaths.downloadsDir.mkdirs()
@@ -169,26 +193,33 @@ object DownloadManager {
                 setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)")
                 if (item.referer.isNotBlank()) setRequestProperty("Referer", item.referer)
                 item.headers.forEach { (key, value) -> setRequestProperty(key, value) }
+                // A stopped download left its bytes behind, so the server is asked for the rest.
+                if (carried > 0) setRequestProperty("Range", "bytes=$carried-")
             }
 
             try {
-                if (connection.responseCode !in 200..299) {
-                    error("The server answered ${connection.responseCode}.")
+                val code = connection.responseCode
+                if (code !in 200..299) {
+                    error("The server answered $code.")
                 }
 
-                val total = connection.contentLengthLong
+                // 206 means the range was honoured. A plain 200 means it was not, and the
+                // file has to start over from the first byte.
+                val appending = code == 206 && carried > 0
+                if (!appending) runCatching { partial.delete() }
+
+                val length = connection.contentLengthLong
+                val total = if (appending && length > 0) carried + length else length
                 update { list -> list.map { if (it.id == item.id) it.copy(total = total) else it } }
 
                 connection.inputStream.use { input ->
-                    partial.outputStream().use { output ->
+                    FileOutputStream(partial, appending).use { output ->
                         val buffer = ByteArray(64 * 1024)
-                        var written = 0L
+                        var written = if (appending) carried else 0L
                         var lastTick = 0L
 
                         while (true) {
-                            if (currentState(item.id) == DownloadState.Canceled) {
-                                error("Canceled.")
-                            }
+                            if (stopped(item.id)) error("Stopped.")
 
                             val read = input.read(buffer)
                             if (read <= 0) break
@@ -227,20 +258,39 @@ object DownloadManager {
                 }
             },
             onFailure = { throwable ->
-                runCatching { partial.delete() }
-                val canceled = currentState(item.id) == DownloadState.Canceled
+                val state = currentState(item.id)
+                // Only a failure starts over; paused and canceled work keeps its bytes.
+                if (state != DownloadState.Paused && state != DownloadState.Canceled) {
+                    runCatching { partial.delete() }
+                }
                 update { list ->
                     list.map {
                         if (it.id == item.id) {
                             it.copy(
-                                state = if (canceled) DownloadState.Canceled.name else DownloadState.Failed.name,
-                                error = if (canceled) null else throwable.message ?: throwable::class.simpleName
+                                state = when (state) {
+                                    DownloadState.Paused -> DownloadState.Paused.name
+                                    DownloadState.Canceled -> DownloadState.Canceled.name
+                                    else -> DownloadState.Failed.name
+                                },
+                                bytes = if (state == DownloadState.Paused && partial.isFile) {
+                                    partial.length()
+                                } else {
+                                    it.bytes
+                                },
+                                error = if (state == DownloadState.Paused || state == DownloadState.Canceled) null
+                                else throwable.message ?: throwable::class.simpleName
                             )
                         } else it
                     }
                 }
             }
         )
+    }
+
+    /** A download that was paused or canceled is told to stop between two reads. */
+    private fun stopped(id: String): Boolean = when (currentState(id)) {
+        DownloadState.Paused, DownloadState.Canceled -> true
+        else -> false
     }
 
     private fun currentState(id: String): DownloadState =
