@@ -8,6 +8,8 @@ import com.lagradost.cloudstream3.HomePageList
 import com.lagradost.cloudstream3.MainAPI
 import com.lagradost.cloudstream3.MainPageRequest
 import com.lagradost.cloudstream3.SearchResponse
+import com.lagradost.cloudstream4.progress.ProgressEntry
+import com.lagradost.cloudstream4.progress.WatchProgress
 
 /**
  * Holds what the browse screen shows: the providers currently registered by the
@@ -31,6 +33,14 @@ class BrowseState {
 
     var error by mutableStateOf<String?>(null)
         private set
+
+    /** Titles with a saved place, most recently watched first. */
+    var continueWatching by mutableStateOf<List<ProgressEntry>>(emptyList())
+        private set
+
+    fun refreshContinue() {
+        continueWatching = WatchProgress.all()
+    }
 
     /** Called after extensions changed, since providers only exist while one is loaded. */
     fun reloadProviders() {
@@ -73,6 +83,27 @@ class BrowseState {
         } finally {
             loading = false
         }
+    }
+
+    /** One query against every provider that is installed, for when the right one is unknown. */
+    suspend fun searchAll(text: String) {
+        if (providers.isEmpty()) {
+            error = "No provider yet. Install an extension first."
+            return
+        }
+
+        loading = true
+        error = null
+        home = emptyList()
+
+        val found = mutableListOf<SearchResponse>()
+        for (provider in providers) {
+            runCatching { provider.search(text, 1)?.items?.let { found += it } }
+        }
+
+        results = found
+        loading = false
+        if (found.isEmpty()) error = "Nothing found in ${providers.size} providers."
     }
 
     suspend fun search(text: String) {
