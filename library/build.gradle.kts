@@ -1,4 +1,3 @@
-import com.android.build.gradle.internal.cxx.configure.gradleLocalProperties
 import com.codingfeline.buildkonfig.compiler.FieldSpec
 import org.jetbrains.dokka.gradle.engine.parameters.KotlinPlatform
 import org.jetbrains.dokka.gradle.engine.parameters.VisibilityModifier
@@ -8,8 +7,6 @@ import org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile
 plugins {
     id("maven-publish") // Gradle core plugin
     alias(libs.plugins.kotlin.multiplatform)
-    alias(libs.plugins.android.lint)
-    alias(libs.plugins.android.multiplatform.library)
     alias(libs.plugins.buildkonfig)
     alias(libs.plugins.dokka)
     alias(libs.plugins.kotlin.serialization)
@@ -21,22 +18,6 @@ kotlin {
     version = "1.0.1"
 
     applyDefaultHierarchyTemplate()
-
-    android {
-        // If this is the same com.lagradost.cloudstream3.R stops working
-        namespace = "com.lagradost.api"
-
-        compileSdk = libs.versions.compileSdk.get().toInt()
-        minSdk = libs.versions.minSdk.get().toInt()
-
-        compilerOptions {
-            jvmTarget.set(javaTarget)
-        }
-
-        lint {
-            targetSdk = libs.versions.targetSdk.get().toInt()
-        }
-    }
 
     jvm()
 
@@ -81,8 +62,13 @@ kotlin {
             }
         }
 
-        androidMain { dependsOn(jvmCommonMain) }
-        jvmMain { dependsOn(jvmCommonMain) }
+        jvmMain {
+            dependsOn(jvmCommonMain)
+            dependencies {
+                // A real Chromium for the sites that answer with a challenge instead of a page.
+                implementation(libs.jcefmaven)
+            }
+        }
     }
 
     @OptIn(org.jetbrains.kotlin.gradle.dsl.abi.ExperimentalAbiValidation::class)
@@ -108,17 +94,17 @@ buildkonfig {
     exposeObjectWithName = "BuildConfig"
 
     defaultConfigs {
-        // Reads local.properties
-        val localProperties = gradleLocalProperties(rootDir, project.providers)
+        // Values come from the environment; the desktop build has no local.properties step.
         buildConfigField(
             FieldSpec.Type.STRING,
             "MDL_API_KEY",
-            (System.getenv("MDL_API_KEY") ?: localProperties["mdl.key"]).toString()
+            System.getenv("MDL_API_KEY") ?: ""
         )
 
         buildConfigField(
             FieldSpec.Type.STRING,
-            "TRAKT_CLIENT_ID", (System.getenv("TRAKT_CLIENT_ID") ?: localProperties["trakt.id"]).toString()
+            "TRAKT_CLIENT_ID",
+            System.getenv("TRAKT_CLIENT_ID") ?: ""
         )
     }
 }
@@ -135,7 +121,7 @@ dokka {
     moduleName = "Library"
     dokkaSourceSets {
         configureEach {
-            analysisPlatform = KotlinPlatform.AndroidJVM
+            analysisPlatform = KotlinPlatform.JVM
             documentedVisibilities(
                 VisibilityModifier.Public,
                 VisibilityModifier.Protected
