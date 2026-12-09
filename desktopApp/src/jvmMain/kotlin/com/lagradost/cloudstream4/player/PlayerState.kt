@@ -176,12 +176,15 @@ class PlayerState(private val request: PlayRequest) {
         runCatching { MpvCore.lib?.mpv_command_string(engine, text) }
     }
 
-    /** The window handle of an AWT canvas, which is where the engine paints. */
+    /**
+     * The window handle of an AWT canvas, which is where the engine paints. Both steps
+     * are reflective because the peer and its package are closed to us otherwise.
+     */
     private fun windowOf(canvas: Canvas): Long = runCatching {
-        val peer = canvas.peer ?: return 0L
-        val method = peer.javaClass.getMethod("getHWnd")
-        method.isAccessible = true
-        (method.invoke(peer) as Number).toLong()
+        val peer = Canvas::class.java.getMethod("getPeer").invoke(canvas) ?: return 0L
+        val handle = peer.javaClass.getMethod("getHWnd")
+        handle.isAccessible = true
+        (handle.invoke(peer) as Number).toLong()
     }.getOrDefault(0L)
 
     private fun quote(value: String): String =
