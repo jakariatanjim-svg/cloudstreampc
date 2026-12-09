@@ -39,8 +39,12 @@ jobs:
       # image, so a compile error stops the run before anything is packaged.
       - name: Build app image
         shell: pwsh
+        env:
+          APP_VERSION: ${{ steps.version.outputs.version }}
         run: |
-          ./gradlew :desktopApp:createDistributable -PappVersion=${{ steps.version.outputs.version }} --no-daemon 2>&1 |
+          $ErrorActionPreference = 'Stop'
+          Write-Output "Building with appVersion=$env:APP_VERSION"
+          & ./gradlew ':desktopApp:createDistributable' "-PappVersion=$env:APP_VERSION" --no-daemon *>&1 |
             Tee-Object -FilePath build-log.txt
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
@@ -52,15 +56,13 @@ jobs:
         run: |
           if (-not (Test-Path build-log.txt)) { exit 0 }
           $lines = Get-Content build-log.txt
+          $lines | Select-Object -First 12 | ForEach-Object { Write-Output "::error::start> $($_.Trim())" }
           $hit = ($lines | Select-String -Pattern 'What went wrong' | Select-Object -First 1)
           if ($hit) {
-            $start = [Math]::Max(0, $hit.LineNumber - 2)
-            $end = [Math]::Min($lines.Count - 1, $hit.LineNumber + 25)
-            $lines[$start..$end] | ForEach-Object { Write-Output "::error::$($_.Trim())" }
+            $from = [Math]::Max(0, $hit.LineNumber - 2)
+            $to = [Math]::Min($lines.Count - 1, $hit.LineNumber + 20)
+            $lines[$from..$to] | ForEach-Object { Write-Output "::error::$($_.Trim())" }
           }
-          $lines | Select-String -Pattern 'e: file|Unresolved reference|Type mismatch|Cannot' |
-            Select-Object -First 15 |
-            ForEach-Object { Write-Output "::error::$($_.Line.Trim())" }
 
       - name: Install Inno Setup
         shell: pwsh
