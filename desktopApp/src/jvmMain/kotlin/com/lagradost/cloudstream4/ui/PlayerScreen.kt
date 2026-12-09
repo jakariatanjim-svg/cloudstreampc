@@ -8,22 +8,29 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,10 +53,13 @@ import com.lagradost.cloudstream4.generated.resources.ic_pause
 import com.lagradost.cloudstream4.generated.resources.ic_subtitles
 import com.lagradost.cloudstream4.generated.resources.ic_play
 import com.lagradost.cloudstream4.generated.resources.ic_volume
+import com.lagradost.cloudstream4.player.FoundSubtitle
 import com.lagradost.cloudstream4.player.PlayRequest
 import com.lagradost.cloudstream4.player.MediaTrack
 import com.lagradost.cloudstream4.player.PlayerState
+import com.lagradost.cloudstream4.player.SubtitleSearch
 import java.awt.Canvas
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
 
 private val BarColor = Color(0xFF101014)
@@ -147,8 +157,10 @@ fun PlayerScreen(request: PlayRequest, onClose: () -> Unit) {
 private fun PlayerBar(state: PlayerState, request: PlayRequest, onClose: () -> Unit) {
     var scrubbing by remember { mutableStateOf<Float?>(null) }
     var subtitles by remember { mutableStateOf(false) }
+    var finding by remember { mutableStateOf(false) }
     val length = state.duration.coerceAtLeast(0.0)
 
+    Column {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -234,6 +246,17 @@ private fun PlayerBar(state: PlayerState, request: PlayRequest, onClose: () -> U
             valueRange = 0f..100f,
             modifier = Modifier.width(110.dp)
         )
+
+        OptionsMenu(state = state, onFindSubtitles = { finding = true })
+    }
+    }
+
+    if (finding) {
+        SubtitleFinder(
+            initial = request.title,
+            onPick = { path -> state.addSubtitleFile(path) },
+            onClose = { finding = false }
+        )
     }
 }
 
@@ -283,6 +306,139 @@ private fun TrackMenu(
             }
         }
     }
+}
+
+/** Speed, and the two delays that fix a release which is out of step. */
+@Composable
+private fun OptionsMenu(state: PlayerState, onFindSubtitles: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+
+    Box {
+        TextButton(onClick = { open = true }) {
+            Text(text = "More", color = Color.White)
+        }
+
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            listOf(0.5, 0.75, 1.0, 1.25, 1.5, 2.0).forEach { value ->
+                DropdownMenuItem(
+                    text = { Text(if (state.speed == value) "• ${value}x" else "${value}x") },
+                    onClick = { state.setSpeed(value) }
+                )
+            }
+
+            DropdownMenuItem(
+                text = { Text("Subtitle delay ${"%+.1f".format(state.subtitleDelay)}s") },
+                onClick = {},
+                enabled = false
+            )
+            DropdownMenuItem(
+                text = { Text("Subtitles later by 0.5s") },
+                onClick = { state.shiftSubtitle(0.5) }
+            )
+            DropdownMenuItem(
+                text = { Text("Subtitles earlier by 0.5s") },
+                onClick = { state.shiftSubtitle(-0.5) }
+            )
+
+            DropdownMenuItem(
+                text = { Text("Sound delay ${"%+.1f".format(state.audioDelay)}s") },
+                onClick = {},
+                enabled = false
+            )
+            DropdownMenuItem(
+                text = { Text("Sound later by 0.5s") },
+                onClick = { state.shiftAudio(0.5) }
+            )
+            DropdownMenuItem(
+                text = { Text("Sound earlier by 0.5s") },
+                onClick = { state.shiftAudio(-0.5) }
+            )
+
+            DropdownMenuItem(
+                text = { Text("Find subtitles...") },
+                onClick = {
+                    open = false
+                    onFindSubtitles()
+                }
+            )
+        }
+    }
+}
+
+/** Searches a subtitle site and hands the chosen file to the player. */
+@Composable
+private fun SubtitleFinder(initial: String, onPick: (String) -> Unit, onClose: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var text by remember { mutableStateOf(initial) }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var found by remember { mutableStateOf<List<FoundSubtitle>>(emptyList()) }
+
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Find subtitles") },
+        confirmButton = { TextButton(onClick = onClose) { Text("Close") } },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = text,
+                        onValueChange = { text = it },
+                        singleLine = true,
+                        label = { Text("Title") },
+                        modifier = Modifier.width(260.dp)
+                    )
+                    TextButton(
+                        enabled = !busy && text.isNotBlank(),
+                        onClick = {
+                            busy = true
+                            message = null
+                            scope.launch {
+                                val list = runCatching { SubtitleSearch.search(text) }
+                                    .onFailure { message = it.message ?: "The search failed." }
+                                    .getOrDefault(emptyList())
+                                found = list
+                                busy = false
+                                if (list.isEmpty() && message == null) message = "Nothing found."
+                            }
+                        }
+                    ) { Text(if (busy) "Working..." else "Search") }
+                }
+
+                message?.let { line ->
+                    Text(
+                        text = line,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+
+                LazyColumn(modifier = Modifier.heightIn(max = 300.dp)) {
+                    items(found) { item ->
+                        TextButton(
+                            enabled = !busy,
+                            onClick = {
+                                busy = true
+                                scope.launch {
+                                    val file = runCatching { SubtitleSearch.download(item) }
+                                        .onFailure { message = it.message ?: "The download failed." }
+                                        .getOrNull()
+                                    busy = false
+                                    if (file != null) {
+                                        onPick(file.absolutePath)
+                                        onClose()
+                                    }
+                                }
+                            }
+                        ) { Text("${item.title} · ${item.language}") }
+                    }
+                }
+            }
+        }
+    )
 }
 
 internal fun clock(seconds: Double): String {
