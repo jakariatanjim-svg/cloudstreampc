@@ -39,6 +39,10 @@ class PlayerState(private val request: PlayRequest) {
     var running by mutableStateOf(false)
         private set
 
+    /** Set once the engine reaches the end, so the next episode can be fetched. */
+    var ended by mutableStateOf(false)
+        private set
+
     var audioTracks by mutableStateOf<List<MediaTrack>>(emptyList())
         private set
 
@@ -269,6 +273,7 @@ class PlayerState(private val request: PlayRequest) {
                 MpvCore.getDouble(engine, "time-pos")?.let { position = it }
                 MpvCore.getDouble(engine, "duration")?.let { if (it > 0) duration = it }
                 paused = MpvCore.getString(engine, "pause") == "yes"
+                if (!ended && MpvCore.getString(engine, "eof-reached") == "yes") ended = true
 
                 readTracks(engine)
 

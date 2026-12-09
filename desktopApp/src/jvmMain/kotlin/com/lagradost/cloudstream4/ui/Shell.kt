@@ -21,6 +21,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,6 +42,7 @@ import com.lagradost.cloudstream4.generated.resources.ic_library
 import com.lagradost.cloudstream4.generated.resources.ic_settings
 import com.lagradost.cloudstream4.plugins.ExtensionManager
 import com.lagradost.cloudstream4.progress.ProgressEntry
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 
@@ -68,6 +70,7 @@ fun DesktopShell(
     appName: String,
     version: String,
 ) {
+    val scope = rememberCoroutineScope()
     var page by remember { mutableStateOf(Page.Home) }
     var opened by remember { mutableStateOf<OpenRequest?>(null) }
     var playing by remember { mutableStateOf<PlayRequest?>(null) }
@@ -195,6 +198,13 @@ fun DesktopShell(
                 onClose = {
                     playing = null
                     browse.refreshContinue()
+                },
+                onEnded = {
+                    // The next episode is only fetched once this one is actually over.
+                    scope.launch {
+                        playing = runCatching { active.next?.invoke() }.getOrNull()
+                        browse.refreshContinue()
+                    }
                 }
             )
         }

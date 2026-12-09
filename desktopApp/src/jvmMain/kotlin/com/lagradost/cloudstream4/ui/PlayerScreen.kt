@@ -72,7 +72,7 @@ private val BarColor = Color(0xFF101014)
  * everything the player needs to show sits under it, in the bar.
  */
 @Composable
-fun PlayerScreen(request: PlayRequest, onClose: () -> Unit) {
+fun PlayerScreen(request: PlayRequest, onClose: () -> Unit, onEnded: () -> Unit = {}) {
     val state = remember(request) { PlayerState(request) }
     val focus = remember { FocusRequester() }
 
@@ -83,6 +83,10 @@ fun PlayerScreen(request: PlayRequest, onClose: () -> Unit) {
     LaunchedEffect(state) {
         state.changeVolume(state.volume)
         focus.requestFocus()
+    }
+
+    LaunchedEffect(state.ended) {
+        if (state.ended) onEnded()
     }
 
     Column(
