@@ -75,6 +75,33 @@ jobs:
           path: build-log.txt
           retention-days: 3
 
+      # The player engine is libmpv itself. It is fetched as a dll and dropped beside
+      # the app image, so the install plays out of the box and nothing has to be
+      # installed on the machine.
+      - name: Add the player engine
+        shell: pwsh
+        env:
+          API_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $headers = @{ Authorization = "Bearer $env:API_TOKEN"; 'User-Agent' = 'cloudstreampc' }
+          $release = Invoke-RestMethod -Headers $headers `
+            -Uri 'https://api.github.com/repos/shinchiro/mpv-winbuild-cmake/releases/latest'
+          $asset = $release.assets | Where-Object { $_.name -like 'mpv-dev-x86_64-*.7z' } |
+            Select-Object -First 1
+          if (-not $asset) { throw 'The release has no mpv dev archive.' }
+
+          Invoke-WebRequest -Uri $asset.browser_download_url -OutFile mpv-dev.7z
+          7z x mpv-dev.7z -ompv-dev -y | Out-Null
+
+          $dll = Get-ChildItem -Path mpv-dev -Recurse -Filter libmpv-2.dll | Select-Object -First 1
+          if (-not $dll) { throw 'libmpv-2.dll is not in the archive.' }
+
+          $engine = 'desktopApp/build/compose/binaries/main/app/CloudStream/mpv'
+          New-Item -ItemType Directory -Force -Path $engine | Out-Null
+          Copy-Item $dll.FullName $engine
+          Remove-Item mpv-dev.7z, mpv-dev -Recurse -Force
+          "engine=$($release.tag_name)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
       - name: Install Inno Setup
         shell: pwsh
         run: choco install innosetup --no-progress -y
@@ -116,6 +143,7 @@ jobs:
             '| Branch | ${{ github.ref_name }} |',
             '| Version label | v${{ steps.version.outputs.version }} |',
             '| Artifact | ${{ steps.label.outputs.name }} |',
-            '| Installer | cloudstreampc-${{ steps.version.outputs.version }}-portable-setup.exe |'
+            '| Installer | cloudstreampc-${{ steps.version.outputs.version }}-portable-setup.exe |',
+            '| Player engine | libmpv from the latest mpv-winbuild-cmake release |'
           )
           $lines | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
