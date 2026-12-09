@@ -1,6 +1,7 @@
 package com.lagradost.cloudstream4.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -44,7 +45,7 @@ import com.lagradost.cloudstream3.SearchResponse
 import kotlinx.coroutines.launch
 
 @Composable
-fun BrowseScreen(state: BrowseState) {
+fun BrowseScreen(state: BrowseState, onOpen: (SearchResponse) -> Unit) {
     val scope = rememberCoroutineScope()
     var text by remember { mutableStateOf("") }
 
@@ -83,8 +84,8 @@ fun BrowseScreen(state: BrowseState) {
                     color = MaterialTheme.colorScheme.error
                 )
 
-                state.results != null -> ResultGrid(state.results.orEmpty())
-                else -> HomeRows(state)
+                state.results != null -> ResultGrid(state.results.orEmpty(), onOpen)
+                else -> HomeRows(state, onOpen)
             }
         }
     }
@@ -114,7 +115,7 @@ private fun ProviderPicker(state: BrowseState) {
 }
 
 @Composable
-private fun HomeRows(state: BrowseState) {
+private fun HomeRows(state: BrowseState, onOpen: (SearchResponse) -> Unit) {
     if (state.home.isEmpty()) {
         Text(
             text = "Pick a provider, then press Home.",
@@ -132,7 +133,7 @@ private fun HomeRows(state: BrowseState) {
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    section.list.forEach { item -> PosterCard(item, 150.dp) }
+                    section.list.forEach { item -> PosterCard(item, 150.dp) { onOpen(item) } }
                 }
             }
         }
@@ -140,7 +141,7 @@ private fun HomeRows(state: BrowseState) {
 }
 
 @Composable
-private fun ResultGrid(results: List<SearchResponse>) {
+private fun ResultGrid(results: List<SearchResponse>, onOpen: (SearchResponse) -> Unit) {
     if (results.isEmpty()) {
         Text("Nothing found.", style = MaterialTheme.typography.bodyMedium)
         return
@@ -151,13 +152,16 @@ private fun ResultGrid(results: List<SearchResponse>) {
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        gridItems(results) { item -> PosterCard(item, 150.dp) }
+        gridItems(results) { item -> PosterCard(item, 150.dp) { onOpen(item) } }
     }
 }
 
 @Composable
-private fun PosterCard(item: SearchResponse, width: Dp) {
-    Column(modifier = Modifier.width(width), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+private fun PosterCard(item: SearchResponse, width: Dp, onClick: () -> Unit) {
+    Column(
+        modifier = Modifier.width(width).clickable(onClick = onClick),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
         AsyncImage(
             model = item.posterUrl,
             contentDescription = item.name,
