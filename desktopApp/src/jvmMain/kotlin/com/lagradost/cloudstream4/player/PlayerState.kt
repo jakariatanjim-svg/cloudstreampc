@@ -143,6 +143,30 @@ class PlayerState(private val request: PlayRequest) {
         command("set speed ${"%.2f".format(speed)}")
     }
 
+    fun largerSubtitle() {
+        command("set sub-font-size ${PlayerPrefs.stepSize(4)}")
+    }
+
+    fun smallerSubtitle() {
+        command("set sub-font-size ${PlayerPrefs.stepSize(-4)}")
+    }
+
+    fun raiseSubtitle() {
+        command("set sub-pos ${PlayerPrefs.stepPosition(-5)}")
+    }
+
+    fun lowerSubtitle() {
+        command("set sub-pos ${PlayerPrefs.stepPosition(5)}")
+    }
+
+    fun nextSubtitleStyle() {
+        command("set sub-border-style ${PlayerPrefs.nextBorder()}")
+    }
+
+    fun toggleSubtitleBold() {
+        command("set sub-bold ${if (PlayerPrefs.toggleBold()) "yes" else "no"}")
+    }
+
     /** A subtitle that was downloaded lives on disk, and is added like any extra file. */
     fun addSubtitleFile(path: String) {
         command("sub-add ${quote(path)} select")
@@ -240,6 +264,11 @@ class PlayerState(private val request: PlayRequest) {
         library.mpv_set_option_string(engine, "input-default-bindings", "no")
         library.mpv_set_option_string(engine, "input-vo-keyboard", "no")
         library.mpv_set_option_string(engine, "volume", volume.toString())
+        // The subtitle look is ours to keep, so it is handed over before the engine reads a file.
+        library.mpv_set_option_string(engine, "sub-font-size", PlayerPrefs.size.toString())
+        library.mpv_set_option_string(engine, "sub-pos", PlayerPrefs.position.toString())
+        library.mpv_set_option_string(engine, "sub-border-style", PlayerPrefs.border)
+        library.mpv_set_option_string(engine, "sub-bold", if (PlayerPrefs.bold) "yes" else "no")
 
         val headers = request.headers.entries.joinToString(",") { "${it.key}: ${it.value}" }
         if (headers.isNotBlank()) {

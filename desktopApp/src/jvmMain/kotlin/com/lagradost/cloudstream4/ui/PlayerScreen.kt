@@ -56,6 +56,7 @@ import com.lagradost.cloudstream4.generated.resources.ic_volume
 import com.lagradost.cloudstream4.player.FoundSubtitle
 import com.lagradost.cloudstream4.player.PlayRequest
 import com.lagradost.cloudstream4.player.MediaTrack
+import com.lagradost.cloudstream4.player.PlayerPrefs
 import com.lagradost.cloudstream4.player.PlayerState
 import com.lagradost.cloudstream4.player.SubtitleSearch
 import java.awt.Canvas
@@ -367,6 +368,31 @@ private fun OptionsMenu(
             DropdownMenuItem(
                 text = { Text("Sound earlier by 0.5s") },
                 onClick = { state.shiftAudio(-0.5) }
+            )
+
+            DropdownMenuItem(
+                text = { Text("Subtitles bigger") },
+                onClick = { state.largerSubtitle() }
+            )
+            DropdownMenuItem(
+                text = { Text("Subtitles smaller") },
+                onClick = { state.smallerSubtitle() }
+            )
+            DropdownMenuItem(
+                text = { Text("Subtitles higher") },
+                onClick = { state.raiseSubtitle() }
+            )
+            DropdownMenuItem(
+                text = { Text("Subtitles lower") },
+                onClick = { state.lowerSubtitle() }
+            )
+            DropdownMenuItem(
+                text = { Text("Subtitle style: ${PlayerPrefs.border}") },
+                onClick = { state.nextSubtitleStyle() }
+            )
+            DropdownMenuItem(
+                text = { Text(if (PlayerPrefs.bold) "Bold subtitles: on" else "Bold subtitles: off") },
+                onClick = { state.toggleSubtitleBold() }
             )
 
             DropdownMenuItem(
