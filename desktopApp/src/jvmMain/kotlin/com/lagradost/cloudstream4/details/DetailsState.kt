@@ -118,7 +118,7 @@ class DetailsState {
 
     fun request(link: ExtractorLink): PlayRequest {
         val entry = chosen
-        return PlayRequest(
+        val built = PlayRequest(
             title = response?.name ?: link.name,
             url = link.url,
             referer = link.referer,
@@ -130,6 +130,21 @@ class DetailsState {
             episodeData = entry?.data ?: titleUrl,
             episodeLabel = entry?.label.orEmpty(),
         )
+
+        return built.copy(next = { nextAfter(built) })
+    }
+
+    /**
+     * Loads the links for the episode that follows, so the player can carry on without a trip
+     * back to the title page. The end of the list returns nothing.
+     */
+    private suspend fun nextAfter(current: PlayRequest): PlayRequest? {
+        val index = entries.indexOfFirst { it.data == current.episodeData }
+        if (index < 0 || index + 1 >= entries.size) return null
+
+        collectLinks(entries[index + 1])
+        val link = links.firstOrNull() ?: return null
+        return request(link)
     }
 
     fun downloadRequest(link: ExtractorLink): DownloadRequest = DownloadRequest(

@@ -18,6 +18,8 @@ data class PlayRequest(
     val episodeData: String = "",
     val episodeLabel: String = "",
     val startSeconds: Double = 0.0,
+    /** The episode that follows this one, worked out only when this one ends. */
+    val next: (suspend () -> PlayRequest?)? = null,
 ) {
     /** A file that is already downloaded is played as it sits, with no headers at all. */
     val isLocal: Boolean
