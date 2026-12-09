@@ -247,7 +247,14 @@ private fun PlayerBar(state: PlayerState, request: PlayRequest, onClose: () -> U
             modifier = Modifier.width(110.dp)
         )
 
-        OptionsMenu(state = state, onFindSubtitles = { finding = true })
+        OptionsMenu(
+            state = state,
+            onFindSubtitles = { finding = true },
+            onSubtitleFile = {
+                val file = FileDialogs.openSubtitle()
+                if (file != null) state.addSubtitleFile(file.absolutePath)
+            }
+        )
     }
     }
 
@@ -310,7 +317,11 @@ private fun TrackMenu(
 
 /** Speed, and the two delays that fix a release which is out of step. */
 @Composable
-private fun OptionsMenu(state: PlayerState, onFindSubtitles: () -> Unit) {
+private fun OptionsMenu(
+    state: PlayerState,
+    onFindSubtitles: () -> Unit,
+    onSubtitleFile: () -> Unit,
+) {
     var open by remember { mutableStateOf(false) }
 
     Box {
@@ -359,6 +370,13 @@ private fun OptionsMenu(state: PlayerState, onFindSubtitles: () -> Unit) {
                 onClick = {
                     open = false
                     onFindSubtitles()
+                }
+            )
+            DropdownMenuItem(
+                text = { Text("Subtitle file from the disk...") },
+                onClick = {
+                    open = false
+                    onSubtitleFile()
                 }
             )
         }
