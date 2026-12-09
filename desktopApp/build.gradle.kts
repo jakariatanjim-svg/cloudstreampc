@@ -15,6 +15,8 @@ kotlin {
         jvmMain.dependencies {
             implementation(libs.bundles.compose)
             implementation(libs.bundles.coil)
+            // The player talks to libmpv through JNA, no C toolchain on the build machine.
+            implementation(libs.jna)
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.kotlinx.coroutines.swing)
             implementation(libs.kotlinx.collections.immutable)
@@ -32,6 +34,7 @@ kotlin {
 // java.lang.System::load has been called by org.jetbrains.skiko.LibraryLoader in an unnamed module
 tasks.withType<JavaExec> {
     jvmArgs("--enable-native-access=ALL-UNNAMED")
+    jvmArgs("--add-opens=java.desktop/sun.awt.windows=ALL-UNNAMED")
 }
 
 compose.desktop {
@@ -41,6 +44,8 @@ compose.desktop {
         // Baked into the packaged launcher, so the app can show the version it was built as.
         jvmArgs += listOf(
             "--enable-native-access=ALL-UNNAMED",
+            // The video surface is the window handle behind a canvas, read through its peer.
+            "--add-opens=java.desktop/sun.awt.windows=ALL-UNNAMED",
             "-Dcloudstream.version=$appVersion"
         )
 

@@ -29,10 +29,16 @@ import coil3.compose.AsyncImage
 import com.lagradost.cloudstream3.MainAPI
 import com.lagradost.cloudstream3.SearchResponse
 import com.lagradost.cloudstream4.details.DetailsState
+import com.lagradost.cloudstream4.details.PlayRequest
 import kotlinx.coroutines.launch
 
 @Composable
-fun DetailsScreen(item: SearchResponse, provider: MainAPI, onBack: () -> Unit) {
+fun DetailsScreen(
+    item: SearchResponse,
+    provider: MainAPI,
+    onBack: () -> Unit,
+    onPlay: (PlayRequest) -> Unit,
+) {
     val state = remember(item.url) { DetailsState() }
     val scope = rememberCoroutineScope()
 
@@ -121,7 +127,7 @@ fun DetailsScreen(item: SearchResponse, provider: MainAPI, onBack: () -> Unit) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    TextButton(onClick = { state.play(link) }) { Text("Play") }
+                    TextButton(onClick = { onPlay(state.request(link)) }) { Text("Play") }
                 }
             }
         }
