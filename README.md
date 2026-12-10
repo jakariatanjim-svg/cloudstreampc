@@ -1,8 +1,12 @@
 # CloudStream for Windows
 
-A desktop player for the sites you follow. CloudStream runs the same extensions the Android
-app uses, so the providers you already know show up here as a list of sources to browse,
-search and watch from, without a browser in the middle.
+A desktop player for the sites you follow. CloudStream loads the same kind of extensions the
+Android app uses, so a site shows up here as a provider to browse, search and watch from,
+without a browser in the middle.
+
+Extensions have to be built for the desktop as well as the phone. Repositories publish two
+files per extension and only the desktop build (`.jar`) can be loaded here; the app says
+"Android only" beside the extensions that exist for the phone alone.
 
 ## What it does
 
@@ -32,9 +36,10 @@ Get the newest build from [Releases](https://github.com/jakariatanjim-svg/clouds
 1. Run the setup file and choose a folder for the app.
 2. Windows may show "Windows protected your PC" because the build is not signed yet. Choose
    **More info**, then **Run anyway**.
-3. Open CloudStream from the Start menu, then go to **Extensions** and add a repository
-   (`cspr` and `megarepo` work as short names, or paste a repository link). Install the
-   providers you want, and they appear on the Home page.
+3. Open CloudStream from the Start menu. The official repository is already in the list;
+   **Extensions** shows everything in it that has a desktop build. Other repositories can be
+   added by link or by short code, and the ones whose extensions are phone-only will say so.
+   Install the providers you want, and they appear on the Home page.
 
 A Start menu shortcut and an uninstaller are added. During uninstalling you are asked whether
 to keep your data folder.

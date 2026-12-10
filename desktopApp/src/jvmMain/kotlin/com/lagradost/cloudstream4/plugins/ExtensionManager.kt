@@ -4,6 +4,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -15,6 +18,10 @@ import java.security.MessageDigest
 
 private const val COMMUNITY_REPOSITORIES =
     "https://raw.githubusercontent.com/recloudstream/cs-repos/master/repos-db.json"
+
+/** The repository the project itself publishes; the only one with JVM builds today. */
+private const val OFFICIAL_REPOSITORY =
+    "https://raw.githubusercontent.com/recloudstream/extensions/master/repo.json"
 
 /**
  * Keeps the repository list, the extension files and the loaded plugins in one
@@ -32,6 +39,10 @@ class ExtensionManager {
     var available by mutableStateOf<Map<String, List<SitePlugin>>>(emptyMap())
         private set
 
+    /** Extensions that are installed but did not load, with the reason. */
+    var problems by mutableStateOf<Map<String, String>>(emptyMap())
+        private set
+
     var status by mutableStateOf<String?>(null)
         private set
 
@@ -44,17 +55,42 @@ class ExtensionManager {
         val saved = readState()
         repositories = saved.repositories
         plugins = saved.plugins
-        saved.plugins.filter { it.enabled }.forEach { entry ->
-            runCatching { loadEntry(entry) }.onFailure { status = "${entry.name}: ${it.message}" }
-        }
+        available = saved.available
         if (saved.repositories.isEmpty()) {
-            status = "No repository added yet. Try cspr, megarepo or a repository link."
+            // A fresh window starts with the one repository that publishes PC builds,
+            // so there is something to install without hunting for a link first.
+            repositories = listOf(
+                RepositoryInfo(
+                    name = "Cloudstream providers repository",
+                    url = OFFICIAL_REPOSITORY,
+                )
+            )
+            save()
+            status = "The official repository was added. Install an extension from it to start."
         }
+
+        loadInstalled()
+        if (saved.repositories.isNotEmpty() && problems.isNotEmpty()) {
+            status = "${problems.size} extension(s) did not load. Press Repair to fetch them again."
+        }
+    }
+
+    /** Loads every enabled extension and remembers the ones that failed. */
+    private fun loadInstalled() {
+        val failed = mutableMapOf<String, String>()
+        plugins.filter { it.enabled }.forEach { entry ->
+            runCatching { loadEntry(entry) }
+                .onFailure { failed[entry.internalName] = it.message ?: it.toString() }
+        }
+        problems = failed
     }
 
     suspend fun addRepository(input: String) = runBusy {
         val url = Shortcodes.toRepositoryUrl(input)
-            ?: throw IllegalArgumentException("That is not a repository link or short code.")
+            ?: throw IllegalArgumentException(
+                "That is not a repository link or a short code. A link such as " +
+                    "https://github.com/name/repo works, and so does a code like 3737."
+            )
 
         if (repositories.any { it.url == url }) {
             status = "That repository is already in the list."
@@ -71,36 +107,87 @@ class ExtensionManager {
         save()
 
         val list = fetchPlugins(manifest)
+        val desktop = list.count { !it.jarUrl.isNullOrBlank() }
+
         if (list.any { it.internalName.equals("Mega", ignoreCase = true) }) {
-            // The Mega repository only exists to hand over the community list,
-            // and on the desktop no plugin has to run for that to happen.
+            // The Mega repository only exists to hand over the community list, and on
+            // the desktop no plugin has to run for that to happen.
+            available = available + (url to list)
+            save()
             val added = addCommunityRepositories(url)
-            status = "Mega handed over $added repositories. It can be removed from the list."
+            status = "Mega handed over $added repositories that have PC builds. " +
+                "Mega itself only works on Android and can be removed."
         } else {
             available = available + (url to list)
-            status = "${list.size} extensions in ${info.name}."
+            save()
+            status = when {
+                list.isEmpty() -> "Nothing in ${info.name}."
+                desktop == 0 -> "${info.name} has ${list.size} extensions, but none of them has a PC build."
+                else -> "${desktop} of ${list.size} extensions in ${info.name} can run here."
+            }
         }
     }
 
     suspend fun refreshAll() = runBusy {
-        var seen = 0
-        val lists = mutableMapOf<String, List<SitePlugin>>()
-        repositories.forEach { repository ->
-            val list = fetchPlugins(fetchManifest(repository.url))
-            lists[repository.url] = list
-            seen += list.size
-        }
-        available = lists
+        val seen = refreshLists(repositories.map { it.url })
         status = "$seen extensions across ${repositories.size} repositories."
+    }
+
+    /** Reads the repositories that were never read, so a fresh list is not refetched. */
+    suspend fun refreshMissing() = runBusy {
+        val pending = repositories.filter { it.url !in available }.map { it.url }
+        if (pending.isEmpty()) return@runBusy
+        val seen = refreshLists(pending)
+        status = "$seen extensions across ${repositories.size} repositories."
+    }
+
+    /**
+     * Downloads the desktop build again for every extension that failed to load. The
+     * files saved by the first version of the window were Android archives, so this is
+     * what turns them into working extensions without the user removing them by hand.
+     */
+    suspend fun repair() = runBusy {
+        if (problems.isEmpty()) return@runBusy
+        refreshLists(repositories.map { it.url })
+
+        var fixed = 0
+        val broken = plugins.filter { it.enabled && problems.containsKey(it.internalName) }
+        broken.forEach { entry ->
+            val candidate = available[entry.repositoryUrl]
+                ?.firstOrNull { it.internalName == entry.internalName }
+                ?: available.values.firstNotNullOfOrNull { list ->
+                    list.firstOrNull { it.internalName == entry.internalName }
+                }
+            if (candidate?.jarUrl.isNullOrBlank()) return@forEach
+            runCatching { installNow(entry.repositoryUrl, candidate!!) }.onSuccess { fixed++ }
+        }
+
+        status = when {
+            fixed > 0 -> "$fixed extension(s) downloaded again and loaded."
+            broken.isEmpty() -> "Nothing needed repairing."
+            else -> "The extensions that failed have no PC build yet."
+        }
     }
 
     suspend fun addCommunityRepositories(except: String? = null) = addCommunity(except)
 
     suspend fun install(repositoryUrl: String, plugin: SitePlugin) = runBusy {
-        val file = PluginFiles.fileFor(repositoryUrl, plugin.internalName)
-        withContext(Dispatchers.IO) { Http.download(plugin.url, file) }
+        installNow(repositoryUrl, plugin)
+    }
 
-        plugin.fileHash?.let { expected ->
+    private suspend fun installNow(repositoryUrl: String, plugin: SitePlugin) {
+        val jarUrl = plugin.jarUrl?.takeIf { it.isNotBlank() }
+            ?: throw IllegalStateException(
+                "${plugin.name.ifBlank { plugin.internalName }} has no PC build. " +
+                    "The repository only publishes the Android file for it."
+            )
+
+        val file = PluginFiles.fileFor(repositoryUrl, plugin.internalName)
+        withContext(Dispatchers.IO) { Http.download(jarUrl, file) }
+
+        val expected = plugin.jarHash?.takeIf { it.isNotBlank() }
+            ?: plugin.fileHash?.takeIf { it.isNotBlank() && jarUrl == plugin.url }
+        if (expected != null) {
             val actual = withContext(Dispatchers.IO) { hashOf(file) }
             if (!actual.equals(expected, ignoreCase = true)) {
                 file.delete()
@@ -117,16 +204,25 @@ class ExtensionManager {
             enabled = true,
         )
 
+        plugins.filter { it.internalName == entry.internalName }.forEach { unloadEntry(it) }
         plugins = plugins.filterNot { it.internalName == entry.internalName } + entry
         save()
-        loadEntry(entry)
-        status = "${entry.name} installed."
+
+        try {
+            loadEntry(entry)
+            problems = problems - entry.internalName
+            status = "${entry.name} installed."
+        } catch (t: Throwable) {
+            problems = problems + (entry.internalName to (t.message ?: t.toString()))
+            throw t
+        }
     }
 
     fun removePlugin(entry: InstalledPlugin) {
         unloadEntry(entry)
         File(PluginFiles.root, entry.relativePath).delete()
         plugins = plugins.filterNot { it.internalName == entry.internalName }
+        problems = problems - entry.internalName
         save()
         status = "${entry.name} removed."
     }
@@ -136,9 +232,15 @@ class ExtensionManager {
         save()
 
         if (enabled) {
-            runCatching { loadEntry(entry) }.onFailure { status = "${entry.name}: ${it.message}" }
+            runCatching { loadEntry(entry) }
+                .onSuccess {
+                    problems = problems - entry.internalName
+                    status = "${entry.name} enabled."
+                }
+                .onFailure { problems = problems + (entry.internalName to (it.message ?: it.toString())) }
         } else {
             unloadEntry(entry)
+            problems = problems - entry.internalName
             status = "${entry.name} disabled."
         }
     }
@@ -156,6 +258,33 @@ class ExtensionManager {
         status = "${repository.name} removed."
     }
 
+    /** Fetches the manifests and extension lists for the given repositories. */
+    private suspend fun refreshLists(urls: List<String>): Int {
+        if (urls.isEmpty()) return 0
+
+        var seen = 0
+        val lists = available.toMutableMap()
+        val known = repositories.toMutableList()
+
+        urls.forEach { url ->
+            val manifest = runCatching { fetchManifest(url) }.getOrNull() ?: return@forEach
+            val list = runCatching { fetchPlugins(manifest) }.getOrDefault(emptyList())
+            lists[url] = list
+            seen += list.size
+
+            val index = known.indexOfFirst { it.url == url }
+            if (index >= 0) {
+                val name = manifest.name.ifBlank { url }
+                known[index] = known[index].copy(name = name, description = manifest.description)
+            }
+        }
+
+        available = lists
+        repositories = known
+        save()
+        return seen
+    }
+
     private suspend fun addCommunity(except: String?): Int {
         val text = withContext(Dispatchers.IO) { Http.text(COMMUNITY_REPOSITORIES) }
         val urls = desktopJson.parseToJsonElement(text).jsonArray.mapNotNull { element ->
@@ -164,17 +293,32 @@ class ExtensionManager {
                 is JsonObject -> element["url"]?.jsonPrimitive?.contentOrNull
                 else -> null
             }
-        }.filterNot { it.isBlank() }
+        }.map { it.trim().removeSuffix("/") }
+            .filterNot { it.isBlank() || it == except || repositories.any { repo -> repo.url == it } }
 
-        var added = 0
-        urls.forEach { raw ->
-            val url = raw.trim().removeSuffix("/")
-            if (url == except || repositories.any { it.url == url }) return@forEach
-            repositories = repositories + RepositoryInfo(name = url, url = url)
-            added++
+        // Most of the community list is built for Android only. Those repositories are
+        // read once and dropped, otherwise the window fills with cards nobody can use.
+        val usable = coroutineScope {
+            urls.map { url -> async(Dispatchers.IO) { readIfDesktopCapable(url) } }.awaitAll()
+        }.filterNotNull()
+
+        if (usable.isNotEmpty()) {
+            repositories = repositories + usable
+            save()
         }
-        if (added > 0) save()
-        return added
+        return usable.size
+    }
+
+    /** The repository, but only when at least one of its extensions has a PC build. */
+    private suspend fun readIfDesktopCapable(url: String): RepositoryInfo? {
+        val manifest = runCatching { fetchManifest(url) }.getOrNull() ?: return null
+        val list = runCatching { fetchPlugins(manifest) }.getOrDefault(emptyList())
+        if (list.none { !it.jarUrl.isNullOrBlank() }) return null
+        return RepositoryInfo(
+            name = manifest.name.ifBlank { url },
+            url = url,
+            description = manifest.description,
+        )
     }
 
     private suspend fun fetchManifest(url: String): RepoManifest {
@@ -205,7 +349,7 @@ class ExtensionManager {
 
     private fun save() {
         PluginFiles.root.mkdirs()
-        val state = SavedState(repositories = repositories, plugins = plugins)
+        val state = SavedState(repositories = repositories, plugins = plugins, available = available)
         PluginFiles.stateFile.writeText(desktopJson.encodeToString(SavedState.serializer(), state))
     }
 

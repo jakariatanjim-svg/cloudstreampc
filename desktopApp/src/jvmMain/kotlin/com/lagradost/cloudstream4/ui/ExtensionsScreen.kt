@@ -66,6 +66,11 @@ fun ExtensionsScreen(manager: ExtensionManager) {
             TextButton(onClick = { scope.launch { manager.refreshAll() } }, enabled = !manager.busy) {
                 Text("Refresh")
             }
+            if (manager.problems.isNotEmpty()) {
+                TextButton(onClick = { scope.launch { manager.repair() } }, enabled = !manager.busy) {
+                    Text("Repair")
+                }
+            }
         }
 
         manager.status?.let { message ->
@@ -81,6 +86,7 @@ fun ExtensionsScreen(manager: ExtensionManager) {
             manager.plugins.forEach { entry ->
                 InstalledRow(
                     entry = entry,
+                    problem = manager.problems[entry.internalName],
                     onToggle = { enabled -> manager.setEnabled(entry, enabled) },
                     onRemove = { manager.removePlugin(entry) }
                 )
@@ -101,7 +107,12 @@ fun ExtensionsScreen(manager: ExtensionManager) {
 }
 
 @Composable
-private fun InstalledRow(entry: InstalledPlugin, onToggle: (Boolean) -> Unit, onRemove: () -> Unit) {
+private fun InstalledRow(
+    entry: InstalledPlugin,
+    problem: String?,
+    onToggle: (Boolean) -> Unit,
+    onRemove: () -> Unit,
+) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
@@ -115,6 +126,13 @@ private fun InstalledRow(entry: InstalledPlugin, onToggle: (Boolean) -> Unit, on
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                if (problem != null) {
+                    Text(
+                        text = problem,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
             }
             Switch(checked = entry.enabled, onCheckedChange = onToggle)
             TextButton(onClick = onRemove) { Text("Remove") }
@@ -170,10 +188,15 @@ private fun RepositoryCard(
                             )
                         }
                     }
-                    if (isInstalled) {
-                        Text(text = "Installed", style = MaterialTheme.typography.bodySmall)
-                    } else {
-                        TextButton(onClick = { onInstall(plugin) }, enabled = !busy) { Text("Install") }
+                    when {
+                        isInstalled -> Text(text = "Installed", style = MaterialTheme.typography.bodySmall)
+                        plugin.jarUrl.isNullOrBlank() -> Text(
+                            text = "Android only",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        else -> TextButton(onClick = { onInstall(plugin) }, enabled = !busy) { Text("Install") }
                     }
                 }
             }

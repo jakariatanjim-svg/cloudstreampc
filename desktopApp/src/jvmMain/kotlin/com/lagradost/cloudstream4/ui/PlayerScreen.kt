@@ -1,6 +1,7 @@
 package com.lagradost.cloudstream4.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
@@ -22,6 +24,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -37,7 +40,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.awt.SwingPanel
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -63,7 +68,7 @@ import java.awt.Canvas
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
 
-private val BarColor = Color(0xFF101014)
+private val BarColor = Color(0xFF0B0B0F)
 
 /**
  * Plays a stream inside the app window. The engine paints into a canvas that takes the
@@ -142,125 +147,174 @@ fun PlayerScreen(request: PlayRequest, onClose: () -> Unit, onEnded: () -> Unit 
             )
         }
 
-        state.status?.let { message ->
-            Text(
-                text = message,
-                color = Color.White,
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(BarColor)
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
-            )
-        }
-
         PlayerBar(state, request, onClose)
     }
 }
 
+/**
+ * The whole player interface. The engine paints into its own window, so nothing can be
+ * drawn on top of the picture; the controls live in a panel underneath it instead, laid
+ * out the way a desktop player is: a timeline, then the controls and the title.
+ */
 @Composable
 private fun PlayerBar(state: PlayerState, request: PlayRequest, onClose: () -> Unit) {
     var scrubbing by remember { mutableStateOf<Float?>(null) }
-    var subtitles by remember { mutableStateOf(false) }
     var finding by remember { mutableStateOf(false) }
     val length = state.duration.coerceAtLeast(0.0)
+    val shown = scrubbing?.toDouble() ?: state.position
+    val remaining = length - shown
 
-    Column {
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .background(BarColor)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+            .padding(horizontal = 20.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        IconButton(onClick = onClose) {
-            Icon(
-                painter = painterResource(Res.drawable.ic_back),
-                contentDescription = "Close player",
-                tint = Color.White
+        state.status?.let { message ->
+            Text(
+                text = message,
+                color = Color(0xFFFFB86B),
+                style = MaterialTheme.typography.bodySmall
             )
         }
 
-        if (state.audioTracks.size > 1) {
-            TrackMenu(
-                icon = Res.drawable.ic_audio,
-                description = "Audio",
-                tracks = state.audioTracks,
-                current = state.currentAudio,
-                onPick = { state.selectAudio(it) }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = clock(shown),
+                color = Color.White.copy(alpha = 0.78f),
+                style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier.width(58.dp)
             )
-        }
 
-        if (state.subtitleTracks.isNotEmpty() || request.subtitles.isNotEmpty()) {
-            TrackMenu(
-                icon = Res.drawable.ic_subtitles,
-                description = "Subtitles",
-                tracks = state.subtitleTracks,
-                current = state.currentSubtitle,
-                onPick = { state.selectSubtitle(it) },
-                extras = request.subtitles,
-                onExtra = { state.chooseSubtitle(it.url) }
-            )
-        }
-
-        IconButton(onClick = { state.togglePause() }, enabled = state.running) {
-            Icon(
-                painter = painterResource(
-                    if (state.paused) Res.drawable.ic_play else Res.drawable.ic_pause
+            Slider(
+                value = (scrubbing ?: state.position.toFloat()).coerceIn(0f, length.toFloat().coerceAtLeast(0.1f)),
+                onValueChange = { scrubbing = it },
+                onValueChangeFinished = {
+                    scrubbing?.let { state.seekTo(it.toDouble()) }
+                    scrubbing = null
+                },
+                valueRange = 0f..(length.toFloat().coerceAtLeast(0.1f)),
+                enabled = length > 0,
+                colors = SliderDefaults.colors(
+                    thumbColor = Color.White,
+                    activeTrackColor = Color.White.copy(alpha = 0.9f),
+                    inactiveTrackColor = Color.White.copy(alpha = 0.22f),
+                    disabledThumbColor = Color.White.copy(alpha = 0.4f),
+                    disabledActiveTrackColor = Color.White.copy(alpha = 0.3f),
+                    disabledInactiveTrackColor = Color.White.copy(alpha = 0.15f)
                 ),
-                contentDescription = if (state.paused) "Play" else "Pause",
-                tint = Color.White
+                modifier = Modifier.weight(1f)
+            )
+
+            Text(
+                text = if (remaining > 0) "-${clock(remaining)}" else clock(length),
+                color = Color.White.copy(alpha = 0.78f),
+                style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier.width(58.dp)
             )
         }
 
-        Text(
-            text = clock(scrubbing?.toDouble() ?: state.position),
-            color = Color.White,
-            style = MaterialTheme.typography.labelMedium
-        )
-
-        Slider(
-            value = (scrubbing ?: state.position.toFloat()).coerceIn(0f, length.toFloat().coerceAtLeast(0.1f)),
-            onValueChange = { scrubbing = it },
-            onValueChangeFinished = {
-                scrubbing?.let { state.seekTo(it.toDouble()) }
-                scrubbing = null
-            },
-            valueRange = 0f..(length.toFloat().coerceAtLeast(0.1f)),
-            enabled = length > 0,
-            modifier = Modifier.weight(1f)
-        )
-
-        Text(
-            text = clock(length),
-            color = Color.White,
-            style = MaterialTheme.typography.labelMedium
-        )
-
-        Icon(
-            painter = painterResource(Res.drawable.ic_volume),
-            contentDescription = "Volume",
-            tint = Color.White,
-            modifier = Modifier.size(20.dp)
-        )
-
-        Slider(
-            value = state.volume.toFloat(),
-            onValueChange = { state.changeVolume(it.toInt()) },
-            valueRange = 0f..100f,
-            modifier = Modifier.width(110.dp)
-        )
-
-        OptionsMenu(
-            state = state,
-            onFindSubtitles = { finding = true },
-            onSubtitleFile = {
-                val file = FileDialogs.openSubtitle()
-                if (file != null) state.addSubtitleFile(file.absolutePath)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            IconButton(onClick = onClose) {
+                Icon(
+                    painter = painterResource(Res.drawable.ic_back),
+                    contentDescription = "Close player",
+                    tint = Color.White
+                )
             }
-        )
-    }
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = request.title,
+                    color = Color.White,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (request.episodeLabel.isNotBlank()) {
+                    Text(
+                        text = request.episodeLabel,
+                        color = Color.White.copy(alpha = 0.6f),
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            SeekButton(-10) { state.seekBy(-10.0) }
+
+            PlayButton(paused = state.paused, enabled = state.running) { state.togglePause() }
+
+            SeekButton(10) { state.seekBy(10.0) }
+
+            Icon(
+                painter = painterResource(Res.drawable.ic_volume),
+                contentDescription = "Volume",
+                tint = Color.White.copy(alpha = 0.8f),
+                modifier = Modifier.size(20.dp)
+            )
+
+            Slider(
+                value = state.volume.toFloat(),
+                onValueChange = { state.changeVolume(it.toInt()) },
+                valueRange = 0f..100f,
+                colors = SliderDefaults.colors(
+                    thumbColor = Color.White,
+                    activeTrackColor = Color.White.copy(alpha = 0.75f),
+                    inactiveTrackColor = Color.White.copy(alpha = 0.22f)
+                ),
+                modifier = Modifier.width(96.dp)
+            )
+
+            if (state.audioTracks.size > 1) {
+                TrackMenu(
+                    icon = Res.drawable.ic_audio,
+                    description = "Audio",
+                    tracks = state.audioTracks,
+                    current = state.currentAudio,
+                    onPick = { state.selectAudio(it) }
+                )
+            }
+
+            if (state.subtitleTracks.isNotEmpty() || request.subtitles.isNotEmpty()) {
+                TrackMenu(
+                    icon = Res.drawable.ic_subtitles,
+                    description = "Subtitles",
+                    tracks = state.subtitleTracks,
+                    current = state.currentSubtitle,
+                    onPick = { state.selectSubtitle(it) },
+                    extras = request.subtitles,
+                    onExtra = { state.chooseSubtitle(it.url) }
+                )
+            }
+
+            TextButton(onClick = { state.changeSpeed(nextSpeed(state.speed)) }) {
+                Text(
+                    text = "${trimSpeed(state.speed)}x",
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelLarge
+                )
+            }
+
+            OptionsMenu(
+                state = state,
+                onFindSubtitles = { finding = true },
+                onSubtitleFile = {
+                    val file = FileDialogs.openSubtitle()
+                    if (file != null) state.addSubtitleFile(file.absolutePath)
+                }
+            )
+        }
     }
 
     if (finding) {
@@ -271,6 +325,48 @@ private fun PlayerBar(state: PlayerState, request: PlayRequest, onClose: () -> U
         )
     }
 }
+
+/** The round control in the middle of the bar, white on the dark panel. */
+@Composable
+private fun PlayButton(paused: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(44.dp)
+            .clip(CircleShape)
+            .background(if (enabled) Color.White else Color.White.copy(alpha = 0.35f))
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            painter = painterResource(if (paused) Res.drawable.ic_play else Res.drawable.ic_pause),
+            contentDescription = if (paused) "Play" else "Pause",
+            tint = Color(0xFF101014),
+            modifier = Modifier.size(24.dp)
+        )
+    }
+}
+
+/** A quiet text button for the two ten second jumps. */
+@Composable
+private fun SeekButton(seconds: Int, onClick: () -> Unit) {
+    TextButton(onClick = onClick) {
+        Text(
+            text = if (seconds < 0) "-${-seconds}s" else "+${seconds}s",
+            color = Color.White.copy(alpha = 0.85f),
+            style = MaterialTheme.typography.labelLarge
+        )
+    }
+}
+
+private val SPEEDS = listOf(0.5, 0.75, 1.0, 1.25, 1.5, 2.0)
+
+private fun nextSpeed(current: Double): Double {
+    val index = SPEEDS.indexOfFirst { it > current + 0.001 }
+    return if (index >= 0) SPEEDS[index] else SPEEDS.first()
+}
+
+private fun trimSpeed(value: Double): String =
+    if (value == value.toLong().toDouble()) value.toLong().toString() else value.toString()
 
 /** A bar icon that opens the tracks the engine reports, with any extra files beside them. */
 @Composable
@@ -335,13 +431,6 @@ private fun OptionsMenu(
         }
 
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            listOf(0.5, 0.75, 1.0, 1.25, 1.5, 2.0).forEach { value ->
-                DropdownMenuItem(
-                    text = { Text(if (state.speed == value) "• ${value}x" else "${value}x") },
-                    onClick = { state.changeSpeed(value) }
-                )
-            }
-
             DropdownMenuItem(
                 text = { Text("Subtitle delay ${"%+.1f".format(state.subtitleDelay)}s") },
                 onClick = {},

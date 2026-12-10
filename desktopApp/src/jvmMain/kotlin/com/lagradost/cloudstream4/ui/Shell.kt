@@ -75,7 +75,20 @@ fun DesktopShell(
     var opened by remember { mutableStateOf<OpenRequest?>(null) }
     var playing by remember { mutableStateOf<PlayRequest?>(null) }
 
-    LaunchedEffect(Unit) { browse.refreshContinue() }
+    LaunchedEffect(Unit) {
+        browse.refreshContinue()
+        // Lists saved by an earlier run are used straight away; whatever is missing is
+        // read here, and extensions that did not load are fetched again.
+        manager.refreshMissing()
+        manager.repair()
+        browse.reloadProviders()
+    }
+
+    // Installing or disabling an extension registers or drops its providers, so the
+    // browse page is read again whenever it is opened.
+    LaunchedEffect(page) {
+        if (page == Page.Home) browse.reloadProviders()
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Row(modifier = Modifier.fillMaxSize()) {
@@ -143,6 +156,7 @@ fun DesktopShell(
                                         posterUrl = response.posterUrl
                                     )
                                 },
+                                onOpenExtensions = { page = Page.Extensions },
                                 onOpenFile = {
                                     val file = FileDialogs.openVideo()
                                     if (file != null) {

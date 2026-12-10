@@ -18,10 +18,17 @@ data class RepoManifest(
     val pluginLists: List<String> = emptyList(),
 )
 
-/** One entry of a plugin list. The desktop build only accepts jar downloads. */
+/**
+ * One entry of a plugin list. Repositories publish the Android file under [url] and,
+ * when the author keeps the desktop build up to date, the JVM file under [jarUrl].
+ * Only the jar can be loaded here; the .cs3 file is a dex archive.
+ */
 @Serializable
 data class SitePlugin(
     val url: String = "",
+    val jarUrl: String? = null,
+    val jarHash: String? = null,
+    val jarFileSize: Long? = null,
     val status: Int = 1,
     val version: Int = 1,
     val apiVersion: Int = 1,
@@ -60,6 +67,8 @@ data class InstalledPlugin(
 data class SavedState(
     val repositories: List<RepositoryInfo> = emptyList(),
     val plugins: List<InstalledPlugin> = emptyList(),
+    /** The extension lists, kept so the repository cards are not blank on the next start. */
+    val available: Map<String, List<SitePlugin>> = emptyMap(),
 )
 
 /** The manifest.json inside a plugin file. */

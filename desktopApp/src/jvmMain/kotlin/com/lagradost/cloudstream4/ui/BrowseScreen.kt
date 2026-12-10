@@ -59,6 +59,7 @@ fun BrowseScreen(
     onResume: (ProgressEntry) -> Unit,
     onSave: (SearchResponse) -> Unit,
     onOpenFile: () -> Unit,
+    onOpenExtensions: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     var text by remember { mutableStateOf("") }
@@ -100,11 +101,16 @@ fun BrowseScreen(
             val message = state.error
             when {
                 state.loading -> Text("Loading...", style = MaterialTheme.typography.bodyMedium)
-                message != null -> Text(
-                    text = message,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error
-                )
+                message != null -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = message,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                    if (state.providers.isEmpty()) {
+                        TextButton(onClick = onOpenExtensions) { Text("Open Extensions") }
+                    }
+                }
 
                 state.results != null -> {
                     val all = state.results.orEmpty()

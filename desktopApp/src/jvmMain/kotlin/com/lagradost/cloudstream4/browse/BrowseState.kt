@@ -58,7 +58,7 @@ class BrowseState {
         selected = providers.firstOrNull { it.name == previous?.name } ?: providers.firstOrNull()
         home = emptyList()
         results = null
-        error = if (providers.isEmpty()) "No provider yet. Install an extension first." else null
+        error = if (providers.isEmpty()) "No provider yet. Open Extensions and install one that has a PC build." else null
     }
 
     fun select(provider: MainAPI) {
@@ -106,7 +106,7 @@ class BrowseState {
     /** One query against every provider that is installed, for when the right one is unknown. */
     suspend fun searchAll(text: String) {
         if (providers.isEmpty()) {
-            error = "No provider yet. Install an extension first."
+            error = "No provider yet. Open Extensions and install one that has a PC build."
             return
         }
 
