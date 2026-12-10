@@ -17,6 +17,8 @@ kotlin {
             implementation(libs.bundles.coil)
             // The player talks to libmpv through JNA, no C toolchain on the build machine.
             implementation(libs.jna)
+            // Reads the Dalvik bytecode inside a .cs3 and turns it into JVM classes.
+            implementation(libs.dex2jar)
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.kotlinx.coroutines.swing)
             implementation(libs.kotlinx.collections.immutable)

@@ -115,15 +115,18 @@ class ExtensionManager {
             available = available + (url to list)
             save()
             val added = addCommunityRepositories(url)
-            status = "Mega handed over $added repositories that have PC builds. " +
-                "Mega itself only works on Android and can be removed."
+            status = "Mega handed over $added repositories. Mega itself is only a list, " +
+                "so it can be removed from the list now."
         } else {
             available = available + (url to list)
             save()
             status = when {
                 list.isEmpty() -> "Nothing in ${info.name}."
-                desktop == 0 -> "${info.name} has ${list.size} extensions, but none of them has a PC build."
-                else -> "${desktop} of ${list.size} extensions in ${info.name} can run here."
+                desktop == 0 -> "${info.name} has ${list.size} extensions, all built for Android. " +
+                    "They are converted here when installed."
+
+                else -> "${desktop} of ${list.size} extensions in ${info.name} have a PC build; " +
+                    "the rest are converted from the Android build."
             }
         }
     }
@@ -158,14 +161,14 @@ class ExtensionManager {
                 ?: available.values.firstNotNullOfOrNull { list ->
                     list.firstOrNull { it.internalName == entry.internalName }
                 }
-            if (candidate?.jarUrl.isNullOrBlank()) return@forEach
-            runCatching { installNow(entry.repositoryUrl, candidate!!) }.onSuccess { fixed++ }
+            if (candidate == null) return@forEach
+            runCatching { installNow(entry.repositoryUrl, candidate) }.onSuccess { fixed++ }
         }
 
         status = when {
             fixed > 0 -> "$fixed extension(s) downloaded again and loaded."
             broken.isEmpty() -> "Nothing needed repairing."
-            else -> "The extensions that failed have no PC build yet."
+            else -> "The extensions that failed could not be converted either."
         }
     }
 
@@ -176,17 +179,18 @@ class ExtensionManager {
     }
 
     private suspend fun installNow(repositoryUrl: String, plugin: SitePlugin) {
+        val label = plugin.name.ifBlank { plugin.internalName }
         val jarUrl = plugin.jarUrl?.takeIf { it.isNotBlank() }
-            ?: throw IllegalStateException(
-                "${plugin.name.ifBlank { plugin.internalName }} has no PC build. " +
-                    "The repository only publishes the Android file for it."
-            )
+        val dexUrl = plugin.url.takeIf { it.isNotBlank() && jarUrl == null }
+        val source = jarUrl ?: dexUrl
+            ?: throw IllegalStateException("$label has no file to download.")
 
         val file = PluginFiles.fileFor(repositoryUrl, plugin.internalName)
-        withContext(Dispatchers.IO) { Http.download(jarUrl, file) }
+        withContext(Dispatchers.IO) { Http.download(source, file) }
 
-        val expected = plugin.jarHash?.takeIf { it.isNotBlank() }
-            ?: plugin.fileHash?.takeIf { it.isNotBlank() && jarUrl == plugin.url }
+        // The jar build is checked against its own hash; the Android build against the
+        // hash the repository publishes for that file.
+        val expected = (if (jarUrl != null) plugin.jarHash else plugin.fileHash)?.takeIf { it.isNotBlank() }
         if (expected != null) {
             val actual = withContext(Dispatchers.IO) { hashOf(file) }
             if (!actual.equals(expected, ignoreCase = true)) {
@@ -211,7 +215,11 @@ class ExtensionManager {
         try {
             loadEntry(entry)
             problems = problems - entry.internalName
-            status = "${entry.name} installed."
+            status = if (jarUrl == null) {
+                "${entry.name} installed and converted from the Android build."
+            } else {
+                "${entry.name} installed."
+            }
         } catch (t: Throwable) {
             problems = problems + (entry.internalName to (t.message ?: t.toString()))
             throw t
@@ -299,7 +307,7 @@ class ExtensionManager {
         // Most of the community list is built for Android only. Those repositories are
         // read once and dropped, otherwise the window fills with cards nobody can use.
         val usable = coroutineScope {
-            urls.map { url -> async(Dispatchers.IO) { readIfDesktopCapable(url) } }.awaitAll()
+            urls.map { url -> async(Dispatchers.IO) { readIfUsable(url) } }.awaitAll()
         }.filterNotNull()
 
         if (usable.isNotEmpty()) {
@@ -309,11 +317,11 @@ class ExtensionManager {
         return usable.size
     }
 
-    /** The repository, but only when at least one of its extensions has a PC build. */
-    private suspend fun readIfDesktopCapable(url: String): RepositoryInfo? {
+    /** The repository, but only when it actually lists something to install. */
+    private suspend fun readIfUsable(url: String): RepositoryInfo? {
         val manifest = runCatching { fetchManifest(url) }.getOrNull() ?: return null
         val list = runCatching { fetchPlugins(manifest) }.getOrDefault(emptyList())
-        if (list.none { !it.jarUrl.isNullOrBlank() }) return null
+        if (list.isEmpty()) return null
         return RepositoryInfo(
             name = manifest.name.ifBlank { url },
             url = url,

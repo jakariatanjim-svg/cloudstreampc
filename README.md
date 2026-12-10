@@ -4,9 +4,11 @@ A desktop player for the sites you follow. CloudStream loads the same kind of ex
 Android app uses, so a site shows up here as a provider to browse, search and watch from,
 without a browser in the middle.
 
-Extensions have to be built for the desktop as well as the phone. Repositories publish two
-files per extension and only the desktop build (`.jar`) can be loaded here; the app says
-"Android only" beside the extensions that exist for the phone alone.
+Extensions arrive in two forms. A repository may publish a desktop build (`.jar`), which is
+loaded as it is; otherwise the phone build (`.cs3`) is used, translated into desktop bytecode
+the first time it is installed. The Android parts of the framework that an extension expects
+are provided by the app, so most extensions run; the ones that lean on something the desktop
+does not have yet say so when they fail instead of breaking silently.
 
 ## What it does
 
@@ -71,5 +73,7 @@ version. Nothing else leaves the computer.
 CloudStream is free software under the [GNU General Public License v3](LICENSE).
 
 It stands on the work of others: the CloudStream project and its extension authors, mpv and
-FFmpeg for playback, and Chromium through JCEF for the pages that need a real browser. Their
-licence files travel with the install in the `mpv` folder and inside the application.
+FFmpeg for playback, Chromium through JCEF for the pages that need a real browser, and
+[dex2jar](https://github.com/ThexXTURBOXx/dex2jar) (Apache-2.0) for reading the Dalvik files
+that phone extensions are published as. Their licence files travel with the install in the
+`mpv` folder and inside the application.

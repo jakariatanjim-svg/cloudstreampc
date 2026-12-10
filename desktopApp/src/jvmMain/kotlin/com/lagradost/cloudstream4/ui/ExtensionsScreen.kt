@@ -165,7 +165,7 @@ private fun RepositoryCard(
 
             if (plugins.isEmpty()) {
                 Text(
-                    text = "Press Refresh to read this repository.",
+                    text = "This repository has nothing listed yet. Press Refresh to read it.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -188,15 +188,18 @@ private fun RepositoryCard(
                             )
                         }
                     }
-                    when {
-                        isInstalled -> Text(text = "Installed", style = MaterialTheme.typography.bodySmall)
-                        plugin.jarUrl.isNullOrBlank() -> Text(
-                            text = "Android only",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-
-                        else -> TextButton(onClick = { onInstall(plugin) }, enabled = !busy) { Text("Install") }
+                    if (isInstalled) {
+                        Text(text = "Installed", style = MaterialTheme.typography.bodySmall)
+                    } else {
+                        if (plugin.jarUrl.isNullOrBlank()) {
+                            // No jar is published for this one, so it is converted on install.
+                            Text(
+                                text = "Android build",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        TextButton(onClick = { onInstall(plugin) }, enabled = !busy) { Text("Install") }
                     }
                 }
             }

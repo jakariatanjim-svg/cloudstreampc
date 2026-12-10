@@ -15,6 +15,8 @@ constraintlayout = "2.2.1"
 coreKtx = "1.18.0"
 cryptography = "0.6.0"
 desugar_jdk_libs_nio = "2.1.5"
+# Apache-2.0 reader/translator for Dalvik bytecode, so phone extensions can be loaded here.
+dex2jar = "2.4.38"
 dokkaGradlePlugin = "2.2.0"
 espressoCore = "3.7.0"
 fragmentKtx = "1.8.9"
@@ -84,6 +86,7 @@ coil = { module = "io.coil-kt.coil3:coil", version.ref = "coil" }
 coil-network-ktor3 = { module = "io.coil-kt.coil3:coil-network-ktor3", version.ref = "coil" }
 coil-network-okhttp = { module = "io.coil-kt.coil3:coil-network-okhttp", version.ref = "coil" }
 jna = { module = "net.java.dev.jna:jna", version.ref = "jna" }
+dex2jar = { module = "de.femtopedia.dex2jar:dex-tools", version.ref = "dex2jar" }
 jcefmaven = { module = "me.friwi:jcefmaven", version.ref = "jcefmaven" }
 colorpicker = { module = "com.github.recloudstream:color-picker-android", version.ref = "colorpicker" }
 conscrypt-android = { module = "org.conscrypt:conscrypt-android", version.ref = "conscryptAndroid" }
