@@ -138,7 +138,7 @@ class PlayerState(private val request: PlayRequest) {
         command("set audio-delay ${"%.2f".format(audioDelay)}")
     }
 
-    fun setSpeed(value: Double) {
+    fun changeSpeed(value: Double) {
         speed = value.coerceIn(0.25, 4.0)
         command("set speed ${"%.2f".format(speed)}")
     }

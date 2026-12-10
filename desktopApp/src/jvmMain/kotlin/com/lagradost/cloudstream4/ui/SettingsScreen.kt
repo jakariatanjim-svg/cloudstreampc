@@ -240,7 +240,7 @@ private fun ThemeMenu() {
                     text = { Text(entry.name) },
                     onClick = {
                         open = false
-                        Appearance.setMode(entry)
+                        Appearance.mode = entry
                     }
                 )
             }
@@ -261,7 +261,7 @@ private fun PrimaryMenu() {
                     text = { Text(entry.name) },
                     onClick = {
                         open = false
-                        Appearance.setPrimary(entry)
+                        Appearance.primary = entry
                     }
                 )
             }
