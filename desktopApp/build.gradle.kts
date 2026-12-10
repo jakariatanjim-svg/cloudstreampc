@@ -39,6 +39,24 @@ tasks.withType<JavaExec> {
     jvmArgs("--add-opens=java.desktop/sun.awt.windows=ALL-UNNAMED")
 }
 
+/**
+ * Converts a phone extension and loads it, printing the providers it registered.
+ * Used by the check workflow to prove the Dalvik translation works on a real file.
+ */
+tasks.register<JavaExec>("dexSmoke") {
+    group = "verification"
+    description = "Runs the extension conversion check."
+    dependsOn("jvmTestClasses")
+    mainClass.set("com.lagradost.cloudstream4.dextest.DexSmokeKt")
+    classpath = files(
+        layout.buildDirectory.dir("classes/kotlin/jvm/test"),
+        layout.buildDirectory.dir("resources/jvmTest"),
+        configurations.getByName("jvmTestRuntimeClasspath")
+    )
+    val urls = (findProperty("dexSmokeUrls") as String?).orEmpty()
+    if (urls.isNotBlank()) args(urls)
+}
+
 compose.desktop {
     application {
         mainClass = "com.lagradost.cloudstream4.MainKt"

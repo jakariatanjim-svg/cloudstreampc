@@ -48,6 +48,34 @@ jobs:
             Tee-Object -FilePath build-log.txt
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
+      # A phone extension is converted and loaded here, so a change to the translator
+      # fails the build instead of reaching an install.
+      - name: Check the extension conversion
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & ./gradlew ':desktopApp:dexSmoke' --no-daemon --console=plain *>&1 |
+            Tee-Object -FilePath dex-log.txt
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      # Also lifted into annotations, because a job log page is not always reachable.
+      - name: Show the conversion result
+        if: always()
+        shell: pwsh
+        run: |
+          if (-not (Test-Path dex-log.txt)) { exit 0 }
+          $lines = Get-Content dex-log.txt
+          $lines |
+            Select-String -Pattern '^== |^loaded |^providers now|^   - |^FAILED|^All |could not be loaded' |
+            ForEach-Object { Write-Output $_.Line }
+
+          $failed = $lines | Select-String -Pattern '^FAILED'
+          if ($failed.Count -gt 0) {
+            $start = [Math]::Max(0, $failed[0].LineNumber - 1)
+            $end = [Math]::Min($start + 8, $lines.Count - 1)
+            $lines[$start..$end] | ForEach-Object { Write-Output "::error::$_" }
+          }
+
       # The tail of the log is lifted out as annotations, so the reason a build
       # stopped is readable without the job log page.
       - name: Show build errors
