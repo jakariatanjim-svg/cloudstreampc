@@ -46,7 +46,7 @@ import coil3.compose.AsyncImage
 import com.lagradost.cloudstream4.browse.BrowseState
 import com.lagradost.cloudstream4.compose.WhiteButton
 import androidx.compose.material3.LinearProgressIndicator
-import com.lagradost.cloudstream3.MainPageRequest
+import com.lagradost.cloudstream3.MainPageData
 import com.lagradost.cloudstream3.SearchResponse
 import com.lagradost.cloudstream3.TvType
 import com.lagradost.cloudstream4.progress.ProgressEntry
@@ -140,7 +140,7 @@ fun BrowseScreen(
 /** Type, provider and order, applied to whatever the search brought back. */
 /** The sections a provider publishes for itself: genres, years, whatever it offers. */
 @Composable
-private fun SectionPicker(state: BrowseState, onPick: (MainPageRequest) -> Unit) {
+private fun SectionPicker(state: BrowseState, onPick: (MainPageData) -> Unit) {
     val sections = state.sections
     if (sections.size < 2) return
 

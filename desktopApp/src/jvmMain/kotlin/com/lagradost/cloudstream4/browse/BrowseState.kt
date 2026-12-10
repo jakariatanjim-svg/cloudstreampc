@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import com.lagradost.cloudstream3.APIHolder
 import com.lagradost.cloudstream3.HomePageList
 import com.lagradost.cloudstream3.MainAPI
+import com.lagradost.cloudstream3.MainPageData
 import com.lagradost.cloudstream3.MainPageRequest
 import com.lagradost.cloudstream3.SearchResponse
 import com.lagradost.cloudstream4.progress.ProgressEntry
@@ -26,11 +27,11 @@ class BrowseState {
         private set
 
     /** The provider's own section that is showing, when it offers more than one. */
-    var section by mutableStateOf<MainPageRequest?>(null)
+    var section by mutableStateOf<MainPageData?>(null)
         private set
 
     /** Sections come from the provider, so a genre or a year list is the site's own. */
-    val sections: List<MainPageRequest>
+    val sections: List<MainPageData>
         get() = selected?.mainPage.orEmpty()
 
     var results by mutableStateOf<List<SearchResponse>?>(null)
@@ -78,12 +79,12 @@ class BrowseState {
         loadPage(provider, page)
     }
 
-    suspend fun loadSection(page: MainPageRequest) {
+    suspend fun loadSection(page: MainPageData) {
         val provider = selected ?: return
         loadPage(provider, page)
     }
 
-    private suspend fun loadPage(provider: MainAPI, page: MainPageRequest) {
+    private suspend fun loadPage(provider: MainAPI, page: MainPageData) {
         section = page
         loading = true
         error = null
