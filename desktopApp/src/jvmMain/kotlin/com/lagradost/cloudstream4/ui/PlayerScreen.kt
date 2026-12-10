@@ -338,7 +338,7 @@ private fun OptionsMenu(
             listOf(0.5, 0.75, 1.0, 1.25, 1.5, 2.0).forEach { value ->
                 DropdownMenuItem(
                     text = { Text(if (state.speed == value) "• ${value}x" else "${value}x") },
-                    onClick = { state.setSpeed(value) }
+                    onClick = { state.changeSpeed(value) }
                 )
             }
 

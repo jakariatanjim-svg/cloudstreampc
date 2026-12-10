@@ -78,9 +78,16 @@ object DownloadManager {
     private val worker = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val lock = Any()
 
+    private var limitState by mutableStateOf(2)
+
     /** How many files may travel at the same time; kept with the list it belongs to. */
-    var limit by mutableStateOf(2)
-        private set
+    var limit: Int
+        get() = limitState
+        set(value) {
+            limitState = value.coerceIn(1, 4)
+            save(items)
+            pump()
+        }
 
     /** Downloads in flight, so the queue never starts more than [limit]. */
     private var running = 0
@@ -94,18 +101,12 @@ object DownloadManager {
             if (file.isFile) json.decodeFromString<DownloadFile>(file.readText()) else DownloadFile()
         }.getOrDefault(DownloadFile())
 
-        limit = stored.limit.coerceIn(1, 4)
+        limitState = stored.limit.coerceIn(1, 4)
 
         // Anything left mid-flight by a previous run goes back to the queue.
         items = stored.items.map {
             if (it.status == DownloadState.Running) it.copy(state = DownloadState.Queued.name) else it
         }
-    }
-
-    fun setLimit(value: Int) {
-        limit = value.coerceIn(1, 4)
-        save(items)
-        pump()
     }
 
     fun start(request: DownloadRequest) {

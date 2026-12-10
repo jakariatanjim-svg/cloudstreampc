@@ -93,7 +93,7 @@ private fun AtOnceMenu() {
                     text = { Text(if (value == 1) "One at a time" else "$value at a time") },
                     onClick = {
                         open = false
-                        DownloadManager.setLimit(value)
+                        DownloadManager.limit = value
                     }
                 )
             }

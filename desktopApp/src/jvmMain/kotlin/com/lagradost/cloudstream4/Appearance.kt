@@ -22,24 +22,25 @@ object Appearance {
     private const val FILE = "appearance.json"
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
 
-    var mode by mutableStateOf(CloudStreamThemeMode.Dark)
-        private set
+    private var modeState by mutableStateOf(CloudStreamThemeMode.Dark)
+    private var primaryState by mutableStateOf(CloudStreamPrimaryColor.NORMAL)
 
-    var primary by mutableStateOf(CloudStreamPrimaryColor.NORMAL)
-        private set
+    var mode: CloudStreamThemeMode
+        get() = modeState
+        set(value) {
+            modeState = value
+            save()
+        }
+
+    var primary: CloudStreamPrimaryColor
+        get() = primaryState
+        set(value) {
+            primaryState = value
+            save()
+        }
 
     init {
         load()
-    }
-
-    fun setMode(value: CloudStreamThemeMode) {
-        mode = value
-        save()
-    }
-
-    fun setPrimary(value: CloudStreamPrimaryColor) {
-        primary = value
-        save()
     }
 
     private fun load() {
@@ -48,8 +49,8 @@ object Appearance {
             if (file.isFile) json.decodeFromString<AppearanceFile>(file.readText()) else AppearanceFile()
         }.getOrDefault(AppearanceFile())
 
-        mode = CloudStreamThemeMode.entries.firstOrNull { it.name == stored.mode } ?: CloudStreamThemeMode.Dark
-        primary = CloudStreamPrimaryColor.entries.firstOrNull { it.name == stored.primary }
+        modeState = CloudStreamThemeMode.entries.firstOrNull { it.name == stored.mode } ?: CloudStreamThemeMode.Dark
+        primaryState = CloudStreamPrimaryColor.entries.firstOrNull { it.name == stored.primary }
             ?: CloudStreamPrimaryColor.NORMAL
     }
 
@@ -58,7 +59,7 @@ object Appearance {
             AppPaths.dataDir.mkdirs()
             val target = File(AppPaths.dataDir, FILE)
             val temp = File(target.parentFile, "$FILE.tmp")
-            temp.writeText(json.encodeToString(AppearanceFile(mode.name, primary.name)))
+            temp.writeText(json.encodeToString(AppearanceFile(modeState.name, primaryState.name)))
             if (!temp.renameTo(target)) {
                 temp.copyTo(target, overwrite = true)
                 temp.delete()
